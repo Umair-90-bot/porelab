@@ -1,0 +1,201 @@
+import { useEffect } from 'react'
+import Scene from './components/Scene.jsx'
+import { useStore, TOOLS } from './store.js'
+import { BLEMISH_TYPES, TYPE_ORDER } from './lib/blemishTypes.js'
+import { REGION_LABELS, REGION_LIST, COMPLEXIONS } from './data/regions.js'
+import { sim } from './sim.js'
+import Results from './components/Results.jsx'
+import { finishTreatment, captureBefore } from './finish.js'
+import './App.css'
+
+function Sidebar() {
+  const s = useStore()
+  return (
+    <aside className={`sidebar ${s.panel === 'menu' ? 'open' : ''}`}>
+      <button className="sheet-close" onClick={() => s.setPanel(null)} aria-label="Close">✕</button>
+      <div className="panel-heading">CHARACTER</div>
+      <div className="seg">
+        {['female', 'male'].map((c) => (
+          <button key={c} className={s.character === c ? 'on' : ''} onClick={() => s.setCharacter(c)}>{c === 'female' ? 'Female' : 'Male'}</button>
+        ))}
+      </div>
+      <div className="swatches" title="Complexion">
+        {Object.entries(COMPLEXIONS).map(([k, c]) => (
+          <button key={k} className={`swatch ${s.complexion === k ? 'on' : ''}`} style={{ background: c.color }} onClick={() => s.setComplexion(k)} title={c.label} aria-label={c.label} />
+        ))}
+      </div>
+
+      <div className="tools-block">
+        <div className="panel-heading tools-heading">TREATMENT TOOLS</div>
+        {TOOLS.map((t, i) => (
+          <button key={t.id} className={`tool ${s.tool === t.id ? 'selected' : ''}`} onClick={() => s.setTool(t.id)}>
+            <span className="tool-icon">{t.icon}</span>
+            <span><b>{t.name}</b><small>{t.desc}</small></span>
+            <kbd>{i + 1}</kbd>
+          </button>
+        ))}
+      </div>
+
+      <div className="panel-heading tools-heading">AUDIO</div>
+      <div className="audio-row">
+        <button className={`mute ${s.muted ? 'on' : ''}`} onClick={() => s.setMuted(!s.muted)} title="Mute">{s.muted ? '🔇' : '🔊'}</button>
+        <input type="range" min="0" max="1" step="0.01" value={s.volume} onChange={(e) => s.setVolume(parseFloat(e.target.value))} aria-label="Volume" />
+      </div>
+
+      <button className="reset-button" onClick={() => { s.setPanel(null); s.resetSession() }}>↻ &nbsp; Reset treatment</button>
+    </aside>
+  )
+}
+
+function Rightbar() {
+  const { stats, chamber, emptyChamber, character, panel, setPanel, run } = useStore()
+  const total = Object.values(stats.total).reduce((a, b) => a + b, 0)
+  const removed = Object.values(stats.removed).reduce((a, b) => a + b, 0)
+  return (
+    <aside className={`rightbar ${panel === 'stats' ? 'open' : ''}`}>
+      <button className="sheet-close" onClick={() => setPanel(null)} aria-label="Close">✕</button>
+      <div className="panel-heading">SESSION</div>
+      <div className="stat-card">
+        <small>EXTRACTED</small>
+        <strong>{String(removed).padStart(3, '0')}<span className="of"> / {String(total).padStart(3, '0')}</span></strong>
+        <div className="progress"><span style={{ width: `${total ? (removed / total) * 100 : 0}%` }} /></div>
+        <small className="sub">{stats.opened} opened with lancet · {run.onStrip} on strips</small>
+      </div>
+
+      <div className="panel-heading detail-heading">BY TYPE</div>
+      <div className="types">
+        {TYPE_ORDER.map((t) => (
+          <div key={t} className="type-row">
+            <span className="dot" style={{ background: BLEMISH_TYPES[t].color }} />
+            <span>{BLEMISH_TYPES[t].label}</span>
+            <b>{stats.removed[t] || 0}/{stats.total[t] || 0}</b>
+          </div>
+        ))}
+      </div>
+
+      <div className="panel-heading detail-heading">REMAINING BY AREA</div>
+      <div className="types">
+        {REGION_LIST.map((r) => (
+          <div key={r} className="type-row"><span>{REGION_LABELS[r]}</span><b>{stats.remainingByRegion[r] ?? 0}</b></div>
+        ))}
+      </div>
+
+      <div className="panel-heading detail-heading">VACUUM CHAMBER</div>
+      <div className="chamber">
+        <div className="gauge"><span style={{ height: `${chamber.fill * 100}%`, background: chamber.color }} /></div>
+        <div>
+          <b>{Math.round(chamber.fill * 100)}%</b>
+          <small>{chamber.count} collected</small>
+          <button className="mini" onClick={emptyChamber} disabled={chamber.fill === 0}>Empty</button>
+        </div>
+      </div>
+      <div className="disclaimer">VISUAL SIMULATION<br />Not a medical or skincare device.<br />{character === 'male' ? 'Male' : 'Female'} model</div>
+    </aside>
+  )
+}
+
+function Dock() {
+  const tool = useStore((s) => s.tool)
+  const setTool = useStore((s) => s.setTool)
+  return (
+    <nav className="dock" aria-label="Tools">
+      {TOOLS.map((t) => (
+        <button key={t.id} className={tool === t.id ? 'on' : ''} onClick={() => setTool(t.id)} aria-label={t.name} aria-pressed={tool === t.id}>
+          <span className="ico">{t.icon}</span>
+          <span className="lbl">{t.name.replace('Extraction ', '').replace('Micro ', '').replace('Cleansing ', '')}</span>
+        </button>
+      ))}
+    </nav>
+  )
+}
+
+function Hud() {
+  const { stats, setPanel, finishing, results } = useStore()
+  const total = Object.values(stats.total).reduce((a, b) => a + b, 0)
+  const removed = Object.values(stats.removed).reduce((a, b) => a + b, 0)
+  return (
+    <>
+      <div className="hud">
+        <button className="chip menu" onClick={() => setPanel('menu')} aria-label="Menu">☰</button>
+        <button className="chip count" onClick={() => setPanel('stats')} aria-label="Session details">
+          <strong>{removed}</strong><span>/ {total}</span>
+          <i className="bar"><b style={{ width: `${total ? (removed / total) * 100 : 0}%` }} /></i>
+        </button>
+      </div>
+      <button className="chip finish" disabled={finishing || !!results || !total} onClick={finishTreatment}>{finishing ? 'Developing…' : 'Finish'}</button>
+    </>
+  )
+}
+
+function ViewportOverlay() {
+  const s = useStore()
+  return (
+    <>
+      <div className="regionbar">
+        <button className={s.region === 'full' ? 'on' : ''} onClick={s.resetView}>{REGION_LABELS.full}</button>
+        {REGION_LIST.map((r) => (
+          <button key={r} className={s.region === r ? 'on' : ''} onClick={() => s.focusRegion(r)}>{REGION_LABELS[r]}</button>
+        ))}
+      </div>
+      <div className="viewctl">
+        <button className="arrow" onClick={() => s.nudgeView(-0.15, 0)} title="Rotate left (←)">◀</button>
+        <div className="col arrow">
+          <button onClick={() => s.nudgeView(0, -0.1)} title="Look up (↑)">▲</button>
+          <button onClick={() => s.nudgeView(0, 0.1)} title="Look down (↓)">▼</button>
+        </div>
+        <button className="arrow" onClick={() => s.nudgeView(0.15, 0)} title="Rotate right (→)">▶</button>
+        <span className="sep arrow" />
+        <button onClick={() => s.zoomView(1)} title="Zoom in (+)">＋</button>
+        <button onClick={() => s.zoomView(-1)} title="Zoom out (−)">－</button>
+        <button onClick={s.resetView} title="Reset view (0)">⌂</button>
+      </div>
+    </>
+  )
+}
+
+const COARSE = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches
+
+function HintBar() {
+  const hint = useStore((s) => s.hint)
+  return <div className={`hintbar ${hint.tone}`}>{hint.text || (COARSE ? 'Touch the face to begin' : 'Move over the face to begin')}</div>
+}
+
+export default function App() {
+  const sessionKey = useStore((s) => s.sessionKey)
+  useEffect(() => {
+    const onKey = (e) => {
+      if (sim.devChatOpen || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return
+      const i = parseInt(e.key, 10)
+      if (i >= 1 && i <= TOOLS.length) useStore.getState().setTool(TOOLS[i - 1].id)
+      if (e.key === 'm' || e.key === 'M') useStore.getState().setMuted(!useStore.getState().muted)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  useEffect(() => { if (sessionKey) captureBefore() }, [sessionKey])
+  const panel = useStore((s) => s.panel)
+
+  return (
+    <main className="studio">
+      <header className="topbar">
+        <div className="brand"><span className="brand-mark">✦</span><div><strong>DERMA / ASMR</strong><small>3D EXTRACTION STUDIO</small></div></div>
+        <div className="status"><span className="live-dot" /> {sessionKey ? 'SIMULATION READY' : 'LOADING MODEL…'}</div>
+      </header>
+      <section className="workspace">
+        <Sidebar />
+        <section className="viewport">
+          <Hud />
+          <ViewportOverlay />
+          <Scene />
+          <HintBar />
+          <Dock />
+          <div className="zoom-note">LEFT BUTTON · USE TOOL &nbsp;·&nbsp; RIGHT-DRAG · ROTATE &nbsp;·&nbsp; WHEEL · ZOOM</div>
+        </section>
+        <Rightbar />
+        {panel && <div className="scrim" onClick={() => useStore.getState().setPanel(null)} />}
+      </section>
+      <Results />
+    </main>
+  )
+}

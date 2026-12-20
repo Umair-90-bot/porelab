@@ -1,0 +1,96 @@
+import { create } from 'zustand'
+
+export const TOOLS = [
+  { id: 'vacuum', name: 'Micro vacuum', desc: 'Hold to suck one blemish', icon: '◉' },
+  { id: 'tweezers', name: 'Tweezers', desc: 'Grab, then drag away to pull', icon: '⌁' },
+  { id: 'loop', name: 'Extraction loop', desc: 'Hold to press & squeeze out', icon: '◎' },
+  { id: 'strip', name: 'Peel strip', desc: 'Press on, then drag to peel', icon: '▤' },
+  { id: 'lancet', name: 'Lancet', desc: 'Click to open a closed blemish', icon: '✦' },
+  { id: 'pad', name: 'Cotton cloth', desc: 'Drag to wipe softly', icon: '▭' },
+  { id: 'brush', name: 'Cleansing brush', desc: 'Hold to scrub clean', icon: '✺' },
+]
+
+const emptyChamber = () => ({ fill: 0, color: '#c9b99a', count: 0 })
+const emptyRun = () => ({ byTool: {}, longest: 0, onStrip: 0, strips: 0, startedAt: 0, finishedAt: 0 })
+
+export const useStore = create((set, get) => ({
+  // selection
+  character: 'female',
+  complexion: 'light',
+  tool: 'vacuum',
+  region: 'full',
+  // camera commands (consumed by CameraController)
+  viewNonce: 0,
+  nudge: null,
+  zoomCmd: null,
+  // audio
+  volume: 0.7,
+  muted: false,
+  // session
+  sessionNonce: 0,
+  sessionKey: null, // set once blemishes have been generated for the current session
+  stats: { total: {}, removed: {}, remainingByRegion: {}, opened: 0 },
+  run: emptyRun(),
+  results: null, // { before, after, ... } while the results card is open
+  finishing: false,
+  panel: null, // small screens: 'menu' | 'stats' | null
+  chamber: emptyChamber(),
+  hint: { text: '', tone: 'info', id: 0 },
+
+  setCharacter: (character) =>
+    set((s) => (s.character === character ? s : {
+      character, region: 'full', sessionNonce: s.sessionNonce + 1, viewNonce: s.viewNonce + 1,
+      chamber: emptyChamber(), sessionKey: null,
+    })),
+  setComplexion: (complexion) => set({ complexion }),
+  setTool: (tool) => set({ tool, hint: { text: '', tone: 'info', id: get().hint.id + 1 } }),
+  focusRegion: (region) => set((s) => ({ region, viewNonce: s.viewNonce + 1 })),
+  resetView: () => set((s) => ({ region: 'full', viewNonce: s.viewNonce + 1 })),
+  nudgeView: (dx, dy) => set({ nudge: { dx, dy, id: Math.random() } }),
+  zoomView: (dir) => set({ zoomCmd: { dir, id: Math.random() } }),
+  setVolume: (volume) => set({ volume }),
+  setMuted: (muted) => set({ muted }),
+  resetSession: () => set((s) => ({ sessionNonce: s.sessionNonce + 1, chamber: emptyChamber(), sessionKey: null, results: null, finishing: false })),
+  setPanel: (panel) => set((s) => ({ panel: s.panel === panel ? null : panel })),
+  setResults: (results) => set({ results }),
+
+  // called by the simulation
+  initStats: (key, total, remainingByRegion) =>
+    set({ sessionKey: key, stats: { total, removed: {}, remainingByRegion, opened: 0 }, run: { ...emptyRun(), startedAt: performance.now() } }),
+  recordExtraction: (type, region, tool = 'vacuum', len = 0) =>
+    set((s) => ({
+      run: {
+        ...s.run,
+        byTool: { ...s.run.byTool, [tool]: (s.run.byTool[tool] || 0) + 1 },
+        longest: Math.max(s.run.longest, len),
+        onStrip: s.run.onStrip + (tool === 'strip' ? 1 : 0),
+      },
+      stats: {
+        ...s.stats,
+        removed: { ...s.stats.removed, [type]: (s.stats.removed[type] || 0) + 1 },
+        remainingByRegion: { ...s.stats.remainingByRegion, [region]: Math.max(0, (s.stats.remainingByRegion[region] || 0) - 1) },
+      },
+    })),
+  recordStrip: () => set((s) => ({ run: { ...s.run, strips: s.run.strips + 1 } })),
+  recordOpened: () => set((s) => ({ stats: { ...s.stats, opened: s.stats.opened + 1 } })),
+  addToChamber: (volume, color) =>
+    set((s) => {
+      const fill = Math.min(1, s.chamber.fill + volume)
+      // running colour average so the chamber content tints with what was collected
+      const w = Math.min(0.5, volume * 3)
+      const mix = (a, b) => Math.round(a + (b - a) * w)
+      const p = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
+      const a = p(s.chamber.color), b = p(color)
+      const hex = '#' + [mix(a[0], b[0]), mix(a[1], b[1]), mix(a[2], b[2])].map((n) => n.toString(16).padStart(2, '0')).join('')
+      return { chamber: { fill, color: hex, count: s.chamber.count + 1 } }
+    }),
+  emptyChamber: () => set({ chamber: emptyChamber() }),
+  // hold (ms): keep this message on screen, so routine status updates don't immediately replace a warning
+  say: (text, tone = 'info', hold = 0) => {
+    const h = get().hint
+    const now = performance.now()
+    if (h.text === text) return
+    if (hold === 0 && h.until && h.until > now) return
+    set({ hint: { text, tone, id: h.id + 1, until: hold ? now + hold : 0 } })
+  },
+}))
