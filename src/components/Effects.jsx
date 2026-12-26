@@ -4,8 +4,9 @@ import * as THREE from 'three'
 import { sim } from '../sim.js'
 import { useStore } from '../store.js'
 import { BLEMISH_TYPES, STRAND_COLORS } from '../lib/blemishTypes.js'
+import { makeCollider } from '../lib/strands.js'
 
-const MAX_EJ = 56
+const MAX_EJ = 160 // pieces stay on the skin until wiped, so there is room for a lot of them
 const NS = 5 // filament strands drawn around each stringy piece of extracted material
 const MAX_P = 420
 const Z = new THREE.Vector3(0, 0, 1)
@@ -30,7 +31,7 @@ export default function Effects() {
     const ej = Array.from({ length: MAX_EJ }, () => ({
       active: false, kind: '', t: 0, dur: 1,
       pos: new THREE.Vector3(), start: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), end: new THREE.Vector3(),
-      side: new THREE.Vector3(), vel: new THREE.Vector3(),
+      side: new THREE.Vector3(), vel: new THREE.Vector3(), from: new THREE.Vector3(), landPoint: new THREE.Vector3(),
       len: 0.02, thick: 0.005, color: '#fff', volume: 0, colorDirty: true, age: 0, type: '',
       stringy: false,
       sp: Array.from({ length: NS }, () => ({ a: 0, a2: 0, r: 1, l: 1, ph: 0, t: 1, c: '#e6c46c' })),
@@ -48,6 +49,27 @@ export default function Effects() {
     for (let i = 0; i < MAX_P; i++) pMesh.current.setColorAt(i, _c.set('#ffffff'))
     for (let i = 0; i < MAX_EJ * NS; i++) stMesh.current.setColorAt(i, _c.set('#e6c46c'))
   }, [])
+
+  // Dropped / timed-out material lands on the nearest skin and STAYS there (like squeezed-out material) until a cloth wipes it away.
+  const surf = useMemo(() => ({ point: new THREE.Vector3(), normal: new THREE.Vector3(), dist: 0 }), [])
+  const colliderRef = useRef({ head: null, c: null })
+  const startLanding = (e) => {
+    const head = sim.head
+    if (head && colliderRef.current.head !== head) colliderRef.current = { head, c: makeCollider(head) }
+    const col = colliderRef.current.c
+    if (col) {
+      col.query(e.pos, surf)
+      if (surf.dist < 0.12) {
+        e.kind = 'land'; e.t = 0; e.dur = 0.24
+        e.from.copy(e.pos); e.start.copy(surf.point); e.dir.copy(surf.normal)
+        // lie along the skin, in a random direction
+        e.side.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
+        e.side.addScaledVector(surf.normal, -e.side.dot(surf.normal)).normalize()
+        return
+      }
+    }
+    e.kind = 'fall'; e.t = 0; e.dur = 0.8; e.vel.set(0, 0, 0) // nothing to land on: falls away
+  }
 
   const freeEj = () => S.ej.find((e) => !e.active) || S.ej.filter((e) => e.kind === 'rest').sort((a, b) => b.age - a.age)[0] || S.ej[0]
 
@@ -90,13 +112,12 @@ export default function Effects() {
       },
 
       dropCarried() {
-        for (const e of S.ej) if (e.active && e.kind === 'carry') {
-          e.kind = 'fall'; e.t = 0; e.dur = 0.8
-          e.vel.set((Math.random() - 0.5) * 0.04, 0.01, (Math.random() - 0.5) * 0.04)
-        }
+        for (const e of S.ej) if (e.active && e.kind === 'carry') startLanding(e)
       },
 
       // wipe "rest" blobs lying within radius of a point; returns number removed
+      // read-only: where pieces of material currently lie on the skin (used by tests and the dev tools)
+      restPieces() { return S.ej.filter((e) => e.active && e.kind === 'rest').map((e) => e.pos.clone()) },
       wipeAt(point, radius) {
         let c = 0
         for (const e of S.ej) {
@@ -194,8 +215,18 @@ export default function Effects() {
         // held at the tweezers' tips, hanging slightly downward
         _v.copy(e.dir).multiplyScalar(0.6).add(_w.set(0, -0.4, 0)).normalize()
         e.pos.copy(tip).addScaledVector(_v, len * 0.45)
-        if (e.t > e.dur) { e.kind = 'fall'; e.t = 0; e.dur = 0.8; e.vel.set(0, 0, 0) }
         e.end.copy(_v)
+        if (e.t > e.dur) startLanding(e)
+      } else if (e.kind === 'land') {
+        // drop onto the skin, then settle into the same lying-down pose as squeezed-out material
+        const u = ease(Math.min(1, e.t / e.dur))
+        const lenRest = len * 0.75
+        _w.copy(e.start).addScaledVector(e.side, lenRest * 0.45).addScaledVector(e.dir, 0.0015).addScaledVector(e.side, lenRest * 0.5) // final centre
+        e.pos.lerpVectors(e.from, _w, u)
+        _v.copy(e.end).lerp(e.side, u).normalize()
+        e.end.copy(_v)
+        len = len * (1 - 0.25 * u); th = e.thick * (1 + 0.5 * u)
+        if (e.t >= e.dur) { e.kind = 'rest'; e.dur = 0.4; e.t = 0.4; e.end.copy(e.side) }
       } else if (e.kind === 'fall') {
         e.vel.y -= 1.6 * dt
         e.pos.addScaledVector(e.vel, dt)

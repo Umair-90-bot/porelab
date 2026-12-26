@@ -16,9 +16,9 @@ import { STRAND_COLORS } from '../lib/blemishTypes.js'
 // All geometry is rebuilt each frame on the CPU (33 x 11 vertices), so it always sits on the real skin.
 // ---------------------------------------------------------------------------------------------
 
-export const STRIP_W = 0.115
-export const STRIP_H = 0.06
-const NX = 32, NY = 10
+export const STRIP_W = 0.17
+export const STRIP_H = 0.085
+const NX = 40, NY = 12
 const MAXS = 340
 const STRIP_TYPES = new Set(['blackhead', 'filament', 'bigpore'])
 
@@ -236,8 +236,8 @@ export function useStripMaterial() {
   return useMemo(() => {
     const alpha = roundedRectAlpha()
     const m = new THREE.MeshPhysicalMaterial({
-      color: '#dcecee', transparent: true, opacity: 0.62, roughness: 0.32, metalness: 0,
-      clearcoat: 0.7, clearcoatRoughness: 0.25, side: THREE.DoubleSide, depthWrite: false, alphaMap: alpha,
+      color: '#fbfaf6', transparent: true, opacity: 0.9, roughness: 0.55, metalness: 0,
+      clearcoat: 0.25, clearcoatRoughness: 0.5, side: THREE.DoubleSide, depthWrite: false, alphaMap: alpha,
     })
     return m
   }, [])
@@ -329,7 +329,7 @@ export default function PeelStrip() {
     pos.needsUpdate = true
     geo.computeVertexNormals()
     geo.computeBoundingSphere()
-    mat.opacity = S.phase === 'fall' ? 0.62 * Math.max(0, 1 - S.fallT / 1.1) : 0.62
+    mat.opacity = S.phase === 'fall' ? 0.9 * Math.max(0, 1 - S.fallT / 1.1) : 0.9
 
     // ---- filaments on the underside
     const n = S.strands.length

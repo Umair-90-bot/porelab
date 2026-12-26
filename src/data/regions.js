@@ -17,7 +17,7 @@ export const REGION_LABELS = {
 export function regionsFor(character) {
   const chinY = character === 'male' ? -0.305 : -0.325
   return {
-    forehead: { c: [0, 0.57], r: [0.3, 0.17] },
+    forehead: { c: [0, 0.46], r: [0.3, 0.095] }, // shorter forehead; the wrap covers everything above y ≈ 0.58
     nose: { c: [0, 0.05], r: [0.095, 0.165] },
     cheekL: { c: [-0.28, -0.07], r: [0.115, 0.14] },
     cheekR: { c: [0.28, -0.07], r: [0.115, 0.14] },
@@ -28,9 +28,9 @@ export function regionsFor(character) {
 // Zones where nothing may be placed (closed eyelids, lips).
 export function exclusionsFor() {
   return [
-    { c: [-0.235, 0.22], r: [0.16, 0.065] },
-    { c: [0.235, 0.22], r: [0.16, 0.065] },
-    { c: [0, -0.2], r: [0.17, 0.048] },
+    { c: [-0.235, 0.205], r: [0.165, 0.092] }, // eyelids, lashes and the lower lid / lash fall zone
+    { c: [0.235, 0.205], r: [0.165, 0.092] },
+    { c: [0, -0.19], r: [0.17, 0.08] }, // both lips, fully clear
   ]
 }
 
@@ -44,7 +44,7 @@ export function inEllipse(x, y, e, pad = 0) {
 export function focusFor(region) {
   switch (region) {
     case 'forehead':
-      return { xy: [0, 0.56], dist: 1.05, az: 0, polar: 1.5 }
+      return { xy: [0, 0.45], dist: 0.95, az: 0, polar: 1.5 }
     case 'nose':
       return { xy: [0, 0.06], dist: 0.85, az: 0, polar: 1.57 }
     case 'cheekL':
@@ -58,13 +58,22 @@ export function focusFor(region) {
   }
 }
 
-// How many blemishes of each type each region receives.
+// How many blemishes of each type each region receives at "normal" density. Real faces carry a LOT of
+// blackheads, packed in clusters (nose, forehead, chin crease) rather than spread evenly.
 export const LAYOUT = {
-  forehead: { blackhead: 8, whitehead: 7, pimple: 3, pustule: 1, bigpore: 5 },
-  nose: { blackhead: 14, filament: 22, whitehead: 2, bigpore: 8, pimple: 1 },
-  cheekL: { blackhead: 3, whitehead: 4, filament: 5, pimple: 3, inflamed: 1, pustule: 1, bigpore: 8 },
-  cheekR: { blackhead: 3, whitehead: 4, filament: 5, pimple: 3, pustule: 1, inflamed: 1, bigpore: 8 },
-  chin: { blackhead: 5, whitehead: 3, pimple: 2, inflamed: 1, pustule: 2, bigpore: 5 },
+  forehead: { blackhead: 34, whitehead: 22, pimple: 2, bigpore: 4, mole: 2 },
+  nose: { blackhead: 46, whitehead: 12, filament: 28, bigpore: 8, pimple: 1, mole: 2 },
+  cheekL: { blackhead: 26, whitehead: 22, filament: 4, pimple: 2, inflamed: 1, pustule: 1, bigpore: 6, mole: 3 },
+  cheekR: { blackhead: 26, whitehead: 22, filament: 4, pimple: 2, inflamed: 1, pustule: 1, bigpore: 6, mole: 3 },
+  chin: { blackhead: 18, whitehead: 14, pimple: 1, inflamed: 1, pustule: 1, bigpore: 4, mole: 1 },
+}
+// ≈314 treatable blemishes at Normal (150 blackheads, 92 whiteheads, 32 filaments, 26 enlarged pores) + 14 larger pimples.
+
+// Menu choice → multiplier on the counts above (moles are not scaled). Light ≈ 255, Normal ≈ 314, Heavy ≈ 385 treatable.
+export const DENSITY = {
+  light: { label: 'Light', mult: 0.8, hint: '≈ 255 spots' },
+  normal: { label: 'Normal', mult: 1, hint: '≈ 315 spots' },
+  heavy: { label: 'Heavy', mult: 1.22, hint: '≈ 385 spots' },
 }
 
 export const COMPLEXIONS = {

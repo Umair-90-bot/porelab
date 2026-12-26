@@ -9,7 +9,7 @@ export function captureBefore() {
   setTimeout(() => {
     const st = useStore.getState()
     if (st.region === 'full' && sim.capture) shots.before = sim.capture()
-  }, 1200)
+  }, 1900) // the towel needs a moment to fall away and the skin a moment to settle
 }
 
 // Fly back to the full face, take the "after" picture, then open the results card.

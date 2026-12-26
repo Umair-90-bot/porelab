@@ -28,12 +28,12 @@ export default function InputController() {
     const unlock = () => sim.audio.init()
 
     const move = (e) => {
-      if (multi || sim.devChatOpen) return
+      if (multi || sim.devChatOpen || sim.menuOpen) return
       if (e.pointerType === 'touch' && activeId !== null && e.pointerId !== activeId) return
       upd(e); inp.inside = true
     }
     const down = (e) => {
-      if (sim.devChatOpen) return // developer chat (dev builds) owns the input while it is open
+      if (sim.devChatOpen || sim.menuOpen) return // the developer chat (dev builds) and the start menu own the input while open
       unlock()
       if (e.pointerType === 'touch') {
         touches.add(e.pointerId)
@@ -81,9 +81,11 @@ export default function InputController() {
     const unsub = useStore.subscribe((s, prev) => {
       if (s.volume !== prev.volume) sim.audio.setVolume(s.volume)
       if (s.muted !== prev.muted) sim.audio.setMuted(s.muted)
+      if (s.ambient !== prev.ambient) sim.audio.setAmbient(s.ambient)
     })
     sim.audio.volume = useStore.getState().volume
     sim.audio.muted = useStore.getState().muted
+    sim.audio.ambientOn = useStore.getState().ambient
     return () => {
       el.removeEventListener('pointermove', move)
       el.removeEventListener('pointerdown', down)

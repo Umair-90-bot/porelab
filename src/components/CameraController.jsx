@@ -64,7 +64,7 @@ export default function CameraController() {
   // keyboard: arrow keys orbit within the limits, +/- zoom
   useEffect(() => {
     const onKey = (e) => {
-      if (sim.devChatOpen || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return
+      if (sim.devChatOpen || sim.menuOpen || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return
       const st = useStore.getState()
       if (e.key === 'ArrowLeft') st.nudgeView(-0.12, 0)
       else if (e.key === 'ArrowRight') st.nudgeView(0.12, 0)

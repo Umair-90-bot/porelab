@@ -23,23 +23,75 @@ export class AudioManager {
     this.ctx = new AC()
     this.master = this.ctx.createGain()
     const comp = this.ctx.createDynamicsCompressor()
-    comp.threshold.value = -18
-    comp.ratio.value = 4
-    // soft top end: nothing harsh reaches the ears
+    comp.threshold.value = -20
+    comp.ratio.value = 3
+    comp.attack.value = 0.01
+    comp.release.value = 0.25
+    // warm, soft tone: a little body, a rounded top end, nothing harsh reaches the ears
+    const warm = this.ctx.createBiquadFilter()
+    warm.type = 'lowshelf'; warm.frequency.value = 220; warm.gain.value = 2.5
     const soft = this.ctx.createBiquadFilter()
-    soft.type = 'highshelf'; soft.frequency.value = 6500; soft.gain.value = -5
-    this.master.connect(comp).connect(soft).connect(this.ctx.destination)
+    soft.type = 'highshelf'; soft.frequency.value = 5000; soft.gain.value = -7
+    // small, soft room: every sound gets a gentle tail, which is what makes ASMR sounds feel close and calming
+    const verb = this.ctx.createConvolver()
+    verb.buffer = this._roomImpulse(1.9)
+    const send = this.ctx.createGain(); send.gain.value = 0.2
+    this.master.connect(comp)
+    this.master.connect(send).connect(verb).connect(comp)
+    comp.connect(warm).connect(soft).connect(this.ctx.destination)
+    this.ambientBus = this.ctx.createGain(); this.ambientBus.gain.value = 0
+    this.ambientBus.connect(this.ctx.destination)
     this._applyGain()
     this.noise = this._noiseBuffer(false)
     this.pink = this._noiseBuffer(true)
+    this._buildAmbient()
+    this.setAmbient(this.ambientOn !== false)
+  }
+
+  // exponentially decaying, softly filtered stereo noise = a small warm room
+  _roomImpulse(seconds) {
+    const rate = this.ctx.sampleRate, n = Math.floor(rate * seconds)
+    const buf = this.ctx.createBuffer(2, n, rate)
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch)
+      let lp = 0
+      for (let i = 0; i < n; i++) {
+        const t = i / n
+        lp += (((Math.random() * 2 - 1) - lp) * (0.35 - 0.28 * t)) // the tail gets darker as it fades
+        d[i] = lp * Math.pow(1 - t, 3.2) * (i < rate * 0.004 ? i / (rate * 0.004) : 1)
+      }
+    }
+    return buf
+  }
+
+  // a very quiet, slowly breathing chord under everything (can be switched off in the menu)
+  _buildAmbient() {
+    const c = this.ctx
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520; lp.Q.value = 0.3
+    const swell = c.createGain(); swell.gain.value = 0.6
+    const lfo = c.createOscillator(); lfo.frequency.value = 0.07
+    const lg = c.createGain(); lg.gain.value = 0.35
+    lfo.connect(lg).connect(swell.gain); lfo.start()
+    for (const [f, g, det] of [[110, 0.5, 0], [165, 0.32, 3], [220.5, 0.24, -4], [277, 0.12, 5]]) {
+      const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f; o.detune.value = det
+      const og = c.createGain(); og.gain.value = g * 0.5
+      o.connect(og).connect(lp); o.start()
+    }
+    lp.connect(swell).connect(this.ambientBus)
+  }
+  setAmbient(on) {
+    this.ambientOn = on
+    if (!this.ctx) return
+    const level = on && !this.muted ? 0.05 * this.volume : 0
+    this.ambientBus.gain.setTargetAtTime(level, this.ctx.currentTime, 0.8)
   }
 
   _applyGain() {
     if (!this.master) return
     this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume * 0.9, this.ctx.currentTime, 0.03)
   }
-  setVolume(v) { this.volume = v; this._applyGain() }
-  setMuted(m) { this.muted = m; this._applyGain() }
+  setVolume(v) { this.volume = v; this._applyGain(); if (this.ctx) this.setAmbient(this.ambientOn !== false) }
+  setMuted(m) { this.muted = m; this._applyGain(); if (this.ctx) this.setAmbient(this.ambientOn !== false) }
 
   _noiseBuffer(pink) {
     const len = this.ctx.sampleRate * 2
@@ -97,12 +149,12 @@ export class AudioManager {
       // body: warm low-mid fabric hush
       L.n = this._src(this.pink, true)
       const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 180
-      L.lp = c.createBiquadFilter(); L.lp.type = 'lowpass'; L.lp.frequency.value = 1900; L.lp.Q.value = 0.4
-      const body = c.createGain(); body.gain.value = 0.9
+      L.lp = c.createBiquadFilter(); L.lp.type = 'lowpass'; L.lp.frequency.value = 950; L.lp.Q.value = 0.3
+      const body = c.createGain(); body.gain.value = 0.7
       L.n.connect(hp).connect(L.lp).connect(body).connect(bus)
       // fibre: airy upper layer that swells with stroke speed, kept quiet and rounded
       L.n2 = this._src(this.pink, true)
-      L.bp = c.createBiquadFilter(); L.bp.type = 'bandpass'; L.bp.frequency.value = 1700; L.bp.Q.value = 0.55
+      L.bp = c.createBiquadFilter(); L.bp.type = 'bandpass'; L.bp.frequency.value = 1100; L.bp.Q.value = 0.45
       L.fibre = c.createGain(); L.fibre.gain.value = 0.0
       L.n2.connect(L.bp).connect(L.fibre).connect(bus)
       // slow breathing so it never sounds like a static hiss
@@ -161,15 +213,15 @@ export class AudioManager {
     const L = this._ensureLoop(name)
     if (!L) return
     const t = this.ctx.currentTime
-    const peak = { vacuum: 0.32, wipe: 0.34, brush: 0.4, press: 0.22, peel: 0.3 }[name] || 0.3
+    const peak = { vacuum: 0.32, wipe: 0.16, brush: 0.4, press: 0.22, peel: 0.3 }[name] || 0.3
     L.out.gain.setTargetAtTime(level * peak, t, level > 0 ? 0.05 : 0.12)
     if (name === 'vacuum') {
       L.bp.frequency.setTargetAtTime(750 + param * 900, t, 0.08)
       L.o.frequency.setTargetAtTime(112 + param * 70, t, 0.1)
     } else if (name === 'wipe') {
-      L.lp.frequency.setTargetAtTime(1300 + level * 1400, t, 0.08)
-      L.bp.frequency.setTargetAtTime(1400 + level * 900, t, 0.1)
-      L.fibre.gain.setTargetAtTime(level * 0.55, t, 0.1)
+      L.lp.frequency.setTargetAtTime(750 + level * 800, t, 0.12)
+      L.bp.frequency.setTargetAtTime(900 + level * 500, t, 0.12)
+      L.fibre.gain.setTargetAtTime(level * 0.28, t, 0.14)
     } else if (name === 'peel') {
       L.lfo.frequency.setTargetAtTime(22 + param * 40, t, 0.05)
       L.bp.frequency.setTargetAtTime(1800 + param * 1800, t, 0.06)
@@ -242,32 +294,36 @@ export class AudioManager {
   }
   // vacuum: wet slurp + soft pop as the plug leaves the pore
   slurp(size = 1) {
-    this._burst({ f0: 1700, f1: 380, q: 3, dur: 0.22, peak: 0.55 * size, buf: 'pink' })
-    this._tone({ f0: 520, f1: 90, dur: 0.1, peak: 0.45 * size })
-    this._burst({ f0: 1300, q: 1.2, dur: 0.05, peak: 0.25, delay: 0.02 })
+    this._burst({ f0: 1150, f1: 300, q: 2, dur: 0.26, peak: 0.4 * size, buf: 'pink' })
+    this._tone({ f0: 440, f1: 80, dur: 0.15, peak: 0.5 * size }) // soft low "thock" body
+    this._burst({ f0: 900, q: 1, dur: 0.06, peak: 0.1, delay: 0.02, buf: 'pink' })
   }
   // tweezers: small plucking "tk-pop"
   pluck(size = 1) {
-    this._burst({ type: 'highpass', f0: 2600, dur: 0.02, peak: 0.3 })
-    this._tone({ f0: 380, f1: 120, dur: 0.07, peak: 0.4 * size, delay: 0.015 })
-    this._burst({ f0: 900, f1: 300, q: 2, dur: 0.12, peak: 0.3 * size, buf: 'pink', delay: 0.02 })
+    this._burst({ type: 'highpass', f0: 1900, dur: 0.02, peak: 0.15 })
+    this._tone({ f0: 340, f1: 110, dur: 0.1, peak: 0.45 * size, delay: 0.012 })
+    this._tone({ f0: 170, f1: 90, dur: 0.13, peak: 0.22 * size, delay: 0.02 }) // warm thump under the pluck
+    this._burst({ f0: 800, f1: 300, q: 1.6, dur: 0.14, peak: 0.22 * size, buf: 'pink', delay: 0.02 })
   }
   // loop: squishy squeeze
   squelch(size = 1) {
-    this._burst({ f0: 380, f1: 1700, q: 4.5, dur: 0.28, peak: 0.55 * size, buf: 'pink' })
-    this._tone({ f0: 240, f1: 620, dur: 0.12, peak: 0.28 * size, delay: 0.06 })
-    this._tone({ f0: 700, f1: 160, dur: 0.09, peak: 0.3 * size, delay: 0.22 })
+    this._burst({ f0: 340, f1: 1300, q: 3, dur: 0.32, peak: 0.42 * size, buf: 'pink' })
+    this._tone({ f0: 220, f1: 520, dur: 0.14, peak: 0.26 * size, delay: 0.06 })
+    this._tone({ f0: 600, f1: 130, dur: 0.12, peak: 0.3 * size, delay: 0.22 })
   }
   // lancet: crisp prick + tiny hiss
   prick() {
-    this._burst({ type: 'highpass', f0: 5200, dur: 0.018, peak: 0.5 })
-    this._burst({ f0: 3200, q: 2, dur: 0.14, peak: 0.16, buf: 'pink', delay: 0.02 })
-    this._tone({ f0: 1400, f1: 700, dur: 0.05, peak: 0.1, delay: 0.01 })
+    this._burst({ type: 'highpass', f0: 3600, dur: 0.018, peak: 0.2 })
+    this._burst({ f0: 2400, q: 1.5, dur: 0.16, peak: 0.1, buf: 'pink', delay: 0.02 })
+    this._tone({ f0: 1100, f1: 600, dur: 0.07, peak: 0.1, delay: 0.01 })
   }
-  tick() { this._burst({ type: 'highpass', f0: 4200, dur: 0.012, peak: 0.18 }) }
-  drop() { this._tone({ f0: 900, f1: 300, dur: 0.06, peak: 0.12 }) }
-  release() { this._burst({ type: 'highpass', f0: 2000, dur: 0.03, peak: 0.12 }) }
-  plink() { this._tone({ f0: 1100, f1: 760, dur: 0.07, peak: 0.07, type: 'triangle' }) }
+  tick() { this._burst({ type: 'highpass', f0: 3000, dur: 0.014, peak: 0.09 }) }
+  drop() { this._tone({ f0: 700, f1: 240, dur: 0.1, peak: 0.12 }) }
+  release() { this._burst({ type: 'highpass', f0: 1500, dur: 0.04, peak: 0.07 }) }
+  plink() { // a soft little bell
+    this._tone({ f0: 880, f1: 800, dur: 0.22, peak: 0.07 })
+    this._tone({ f0: 1320, f1: 1250, dur: 0.16, peak: 0.025, delay: 0.005 })
+  }
   full() { this._tone({ f0: 330, f1: 280, dur: 0.18, peak: 0.1, type: 'triangle' }) }
 
   // one tiny fabric grain: call repeatedly while the cloth moves (rate follows stroke length)
@@ -277,9 +333,9 @@ export class AudioManager {
     const dur = 0.07 + Math.random() * 0.1
     const s = this._src(this.pink)
     const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'
-    f.frequency.value = 900 + Math.random() * 1500; f.Q.value = 0.5 + Math.random() * 0.5
+    f.frequency.value = 600 + Math.random() * 900; f.Q.value = 0.4 + Math.random() * 0.4
     const g = this.ctx.createGain()
-    this._env(g, t, 0.02 + Math.random() * 0.02, (0.1 + Math.random() * 0.08) * v, dur)
+    this._env(g, t, 0.03 + Math.random() * 0.03, (0.045 + Math.random() * 0.035) * v, dur)
     const p = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null
     if (p) { p.pan.value = Math.max(-0.8, Math.min(0.8, pan + (Math.random() - 0.5) * 0.2)); s.connect(f).connect(g).connect(p).connect(this.master) }
     else s.connect(f).connect(g).connect(this.master)
@@ -287,24 +343,24 @@ export class AudioManager {
   }
   // soft cloth landing on skin
   clothPat() {
-    this._burst({ f0: 380, q: 0.7, dur: 0.12, peak: 0.28, buf: 'pink' })
-    this._tone({ f0: 150, f1: 70, dur: 0.1, peak: 0.12 })
+    this._burst({ f0: 320, q: 0.6, dur: 0.14, peak: 0.12, buf: 'pink' })
+    this._tone({ f0: 130, f1: 70, dur: 0.12, peak: 0.07 })
   }
   // strip laid on the face: gentle pat + tacky smack
   stripPat() {
     this._tone({ f0: 190, f1: 80, dur: 0.12, peak: 0.28 })
     this._burst({ f0: 900, f1: 500, q: 1.4, dur: 0.16, peak: 0.22, buf: 'pink' })
-    this._burst({ type: 'highpass', f0: 3000, dur: 0.02, peak: 0.1, delay: 0.05 })
+    this._burst({ type: 'highpass', f0: 2400, dur: 0.02, peak: 0.06, delay: 0.05 })
   }
   // strip pressed down: faint crinkle
   crinkle(v = 1) {
-    this._burst({ type: 'highpass', f0: 2600 + Math.random() * 1200, dur: 0.03, peak: 0.1 * v })
+    this._burst({ type: 'highpass', f0: 2000 + Math.random() * 900, dur: 0.035, peak: 0.06 * v })
     this._burst({ f0: 3400, q: 2, dur: 0.05, peak: 0.07 * v, delay: 0.02 })
   }
   // a pore giving way under the strip: stretch, then a soft 'tk'
   stripPop(size = 1) {
     this._tone({ f0: 300, f1: 760, dur: 0.07, peak: 0.12 * size, type: 'triangle' })
-    this._burst({ type: 'highpass', f0: 3600, dur: 0.014, peak: 0.34 * size, delay: 0.065 })
+    this._burst({ type: 'highpass', f0: 2600, dur: 0.016, peak: 0.2 * size, delay: 0.065 })
     this._tone({ f0: 420, f1: 110, dur: 0.06, peak: 0.26 * size, delay: 0.068 })
   }
   // pore tugged but not freed
@@ -312,6 +368,13 @@ export class AudioManager {
   // strip lets go of the skin at the very end
   stripLift() {
     this._burst({ f0: 1200, f1: 3200, q: 1, dur: 0.2, peak: 0.2, buf: 'pink' })
+  }
+
+  // whitehead: a soft, round, creamy pop (lower and rounder than the blackhead slurp)
+  pop(size = 1) {
+    this._tone({ f0: 300, f1: 640, dur: 0.07, peak: 0.34 * size, type: 'sine' })
+    this._burst({ f0: 700, f1: 260, q: 1.4, dur: 0.14, peak: 0.22 * size, buf: 'pink', delay: 0.04 })
+    this._tone({ f0: 420, f1: 150, dur: 0.12, peak: 0.2 * size, delay: 0.05 })
   }
 
   silenceLoops() { for (const n of Object.keys(this.loops)) this.setLoop(n, 0) }

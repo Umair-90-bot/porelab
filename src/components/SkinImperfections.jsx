@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { sim } from '../sim.js'
 import { useStore } from '../store.js'
 import { BLEMISH_TYPES } from '../lib/blemishTypes.js'
+import { COMPLEXIONS } from '../data/regions.js'
 
 const dummy = new THREE.Object3D()
 const colA = new THREE.Color()
@@ -12,6 +13,7 @@ const Z = new THREE.Vector3(0, 0, 1)
 const _q = new THREE.Quaternion()
 
 const OPEN_DOME = new THREE.Color('#8a2e2a')
+const SKIN = new THREE.Color()
 
 // Every blemish is one instance in a shared layer. Each frame the instance matrices are rebuilt from the
 // per-blemish state (open / extracting / removed), so no blemish ever affects another.
@@ -21,10 +23,15 @@ export default function SkinImperfections() {
   return <Layers key={sessionKey} />
 }
 
+const hd0 = (T, b) => (T.head ? (b.opened ? T.head.openColor : T.head.color) : T.color)
+
 function Layers() {
   const list = sim.blemishes
   const n = list.length
   const dome = useRef(), head = useRef(), plug = useRef(), ring = useRef()
+  const complexion = useStore((s) => s.complexion)
+  // skin-coloured whiteheads follow the chosen skin tone
+  useMemo(() => { for (const b of list) b.colorDirty = true }, [complexion, list])
 
   const geos = useMemo(() => {
     const d = new THREE.SphereGeometry(1, 22, 11, 0, Math.PI * 2, 0, Math.PI / 2)
@@ -37,63 +44,78 @@ function Layers() {
     const t = state.clock.elapsedTime
     const D = dome.current, H = head.current, P = plug.current
     if (!D) return
+    let any = false, colorsChanged = false
     for (let i = 0; i < n; i++) {
       const b = list[i]
       const T = BLEMISH_TYPES[b.type]
       if (b.removed) b.removeT += dt
-      const fade = b.removed ? Math.max(0, 1 - b.removeT / 0.28) : 1
+      // Only rebuild an instance when something about it changed (most of the ~330 blemishes sit still).
+      const sig = b.swell + b.flatten * 3 + b.plugLen * 7 + (b.opened ? 0.5 : 0) + (b.removed ? 1 + Math.min(b.removeT, 0.3) * 11 : 0) + b.progress * 0.37
+      const moved = b._sig !== sig
+      if (moved || b.colorDirty) {
+        b._sig = sig
+        any = true
+        const fade = b.removed ? Math.max(0, 1 - b.removeT / 0.28) : 1
 
-      // dome (the lesion body)
-      const rr = b.r * (1 + b.swell * 0.14)
-      const h = T.domeH * b.r * (1 + b.swell * 0.35) * (1 - b.flatten * 0.75)
-      const sink = 0.22 * b.r
-      dummy.position.copy(b.pos).addScaledVector(b.normal, -sink)
-      dummy.quaternion.copy(b.quat)
-      dummy.scale.set(rr * fade, rr * fade, (h + sink) * fade + 1e-6)
-      dummy.updateMatrix()
-      D.setMatrixAt(i, dummy.matrix)
-
-      // head layer: pus head / puncture
-      const hd = T.head
-      const hs = hd ? (b.opened ? hd.openScale : hd.scale) : 0
-      if (hs > 0 && fade > 0) {
-        const hh = h * 0.88
-        dummy.position.copy(b.pos).addScaledVector(b.normal, hh)
+        // dome (the lesion body); ax / ay make every one a slightly different oval
+        const rr = b.r * (1 + b.swell * 0.14)
+        const h = T.domeH * b.r * (1 + b.swell * 0.35) * (1 - b.flatten * 0.75)
+        const sink = 0.22 * b.r
+        dummy.position.copy(b.pos).addScaledVector(b.normal, -sink)
         dummy.quaternion.copy(b.quat)
-        dummy.scale.set(b.r * hs * fade, b.r * hs * fade, b.r * hs * 0.55 * fade)
-      } else dummy.scale.setScalar(0)
-      dummy.updateMatrix()
-      H.setMatrixAt(i, dummy.matrix)
+        dummy.scale.set(rr * (b.ax || 1) * fade, rr * (b.ay || 1) * fade, (h + sink) * fade + 1e-6)
+        dummy.updateMatrix()
+        D.setMatrixAt(i, dummy.matrix)
 
-      // plug being drawn out of the pore
-      if (b.plugLen > 0.0004 && !b.removed) {
-        const m = T.material
-        const th = m.thick * (1.0 - 0.18 * Math.min(1, b.plugLen / m.len))
-        dummy.position.copy(b.pos).addScaledVector(b.plugDir, b.plugLen * 0.5 - 0.1 * b.r)
-        _q.setFromUnitVectors(Z, b.plugDir)
-        dummy.quaternion.copy(_q)
-        dummy.scale.set(th, th, b.plugLen * 0.5)
-      } else dummy.scale.setScalar(0)
-      dummy.updateMatrix()
-      P.setMatrixAt(i, dummy.matrix)
+        // head layer: pus head / puncture
+        const hd = T.head
+        const hs = hd ? (b.opened ? hd.openScale : hd.scale) : 0
+        if (hs > 0 && fade > 0) {
+          const hh = h * 0.88
+          dummy.position.copy(b.pos).addScaledVector(b.normal, hh)
+          dummy.quaternion.copy(b.quat)
+          dummy.scale.set(b.r * hs * fade, b.r * hs * fade, b.r * hs * 0.55 * fade)
+        } else dummy.scale.setScalar(0)
+        dummy.updateMatrix()
+        H.setMatrixAt(i, dummy.matrix)
+
+        // plug being drawn out of the pore
+        if (b.plugLen > 0.0004 && !b.removed) {
+          const m = T.material
+          const th = m.thick * (1.0 - 0.18 * Math.min(1, b.plugLen / m.len))
+          dummy.position.copy(b.pos).addScaledVector(b.plugDir, b.plugLen * 0.5 - 0.1 * b.r)
+          _q.setFromUnitVectors(Z, b.plugDir)
+          dummy.quaternion.copy(_q)
+          dummy.scale.set(th, th, b.plugLen * 0.5)
+        } else dummy.scale.setScalar(0)
+        dummy.updateMatrix()
+        P.setMatrixAt(i, dummy.matrix)
+      }
 
       if (b.colorDirty) {
         colA.set(T.color)
+        if (T.cream && b.skinMix) { SKIN.set(COMPLEXIONS[useStore.getState().complexion].color); colA.lerp(SKIN, b.skinMix * 0.8) } // some whiteheads are barely paler than the skin
         if (b.opened) colA.lerp(OPEN_DOME, 0.35)
+        colA.multiplyScalar(b.shade || 1)
         D.setColorAt(i, colA)
-        colA.set(hd ? (b.opened ? hd.openColor : hd.color) : T.color)
+        colA.set(hd0(T, b))
         H.setColorAt(i, colA)
         colA.set(T.material.color)
         P.setColorAt(i, colA)
         b.colorDirty = false
-        if (D.instanceColor) D.instanceColor.needsUpdate = true
-        if (H.instanceColor) H.instanceColor.needsUpdate = true
-        if (P.instanceColor) P.instanceColor.needsUpdate = true
+        colorsChanged = true
       }
     }
-    D.instanceMatrix.needsUpdate = true
-    H.instanceMatrix.needsUpdate = true
-    P.instanceMatrix.needsUpdate = true
+    if (colorsChanged) {
+      if (D.instanceColor) D.instanceColor.needsUpdate = true
+      if (H.instanceColor) H.instanceColor.needsUpdate = true
+      if (P.instanceColor) P.instanceColor.needsUpdate = true
+    }
+    if (any) {
+      D.instanceMatrix.needsUpdate = true
+      H.instanceMatrix.needsUpdate = true
+      P.instanceMatrix.needsUpdate = true
+    }
 
     // target reticle
     const R = ring.current

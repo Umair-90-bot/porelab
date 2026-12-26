@@ -61,3 +61,19 @@ Open the project folder in Claude Code and run **`/process-notes`** (defined in 
 - The project must be a git repository: `git init && git add -A && git commit -m "baseline"` once.
 - Commit or stash your own work first, or at least keep it out of the files a note is about: the command refuses to mix its fix into files you have uncommitted changes in.
 - `node tools/notes.mjs status` shows every note and its state (`new → processing → processed | skipped`). `reset <id>` puts an interrupted note back to `new`.
+
+
+## Faces, head wrap, towel (visual & gameplay upgrade)
+- **Faces** (`src/lib/faceShape.js`): both models are reshaped once at load from a private copy of the GLB (the file is never modified): the forehead above the brow ridge is ~12 % shorter (eyes and brows untouched), lips and cheeks get soft youthful volume, and cavity shading (eye sockets, nostrils, lip line, creases) is baked into vertex colours that the skin shader multiplies in.
+- **Eyes, lips, brows** (`src/lib/eyelids.js`, measured lid margins in `src/data/eyes.js`): upper + lower lashes along the measured lid line, a rose lid tint and a soft crease shadow, glossy natural lip colour, 340 tapered brow hairs per side that grow the way real brows do.
+- **White spa head wrap** (`src/lib/headWrap.js`, `src/components/HeadWrap.jsx`): replaces hair. A thick soft-cotton shell grown from the real scalp: rolled headband edge, overlapping wrapped strips, a gathered knot at the back, woven-cloth normal map and sheen. Its lower edge (`wrapEdgeY`) keeps the whole face, brows, eyes and ears free. It stays on all session. The shader trims the cloth exactly at the edge.
+- **Blemishes**: ≈ 315 treatable ones at *Normal* (≈ 150 blackheads, ≈ 92 whiteheads, ≈ 32 filaments, ≈ 28 enlarged pores) + 14 larger pimples (pimples, inflamed, pustules) across forehead, cheeks and chin; *Light* ≈ 260, *Heavy* ≈ 385. They gather in irregular patches (`generateBlemishes.js`), every one has its own shape, shade and size, whiteheads range from pale to nearly skin-coloured, and all sit on the real surface, aligned to its normal. Moles are decor only.
+- **Warm damp towel stage** (`src/components/Towel.jsx`): after *Begin session* the face is covered by a towel draped over forehead, nose, cheeks and chin (rays from a cylinder onto the head, smoothed so it bridges eye sockets/nostrils like cloth, pushed out of the skin), with steam. Press and drag to lift it (up = from the chin, down = from the forehead; let go early and it settles back), or press **Enter** / the **Lift towel** button. When it is put aside the session starts and the skin is warm and slightly moist (fades over ~45 s). Switch it off in the menu with *Warm towel preparation*.
+- **Extraction**: one blemish at a time (nearest to the cursor inside the suction / tweezer / loop reach), a short pause after each vacuum / loop extraction so dense patches are never swept away at once; whiteheads pop directly (creamy pop, no lancet), blackheads give stringy golden filaments, larger pimples must be opened with the lancet and then expressed.
+- Hair and its menu options were removed on purpose (the wrap replaces them).
+
+## Tests (no browser needed)
+`npm run test:logic` runs six headless suites against the real models: face reshaping + wrap + eyelid geometry, blemish layout (counts, distribution, surface integration, clear zones), the towel stage end-to-end, every tool (vacuum / tweezers / loop / lancet / strip / cloth / moles / dense-cluster protection), the menu, and the audio engine. It cannot test what only a GPU / real browser can show: how it looks, touch events on a phone, console output in a browser, or frame rate.
+
+## Sound
+All sounds go through a soft room reverb and a warm, rounded master tone; the cloth is deliberately quiet. *Calm ambience* is a very quiet slowly-breathing chord, switch it off in the menu if you prefer silence between actions.

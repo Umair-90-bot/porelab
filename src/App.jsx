@@ -5,6 +5,8 @@ import { BLEMISH_TYPES, TYPE_ORDER } from './lib/blemishTypes.js'
 import { REGION_LABELS, REGION_LIST, COMPLEXIONS } from './data/regions.js'
 import { sim } from './sim.js'
 import Results from './components/Results.jsx'
+import Menu from './components/Menu.jsx'
+import { savePrefs } from './prefs.js'
 import { finishTreatment, captureBefore } from './finish.js'
 import './App.css'
 
@@ -42,6 +44,7 @@ function Sidebar() {
         <input type="range" min="0" max="1" step="0.01" value={s.volume} onChange={(e) => s.setVolume(parseFloat(e.target.value))} aria-label="Volume" />
       </div>
 
+      <button className="reset-button" onClick={() => { s.openMenu() }}>⌂ &nbsp; Main menu</button>
       <button className="reset-button" onClick={() => { s.setPanel(null); s.resetSession() }}>↻ &nbsp; Reset treatment</button>
     </aside>
   )
@@ -110,7 +113,7 @@ function Dock() {
 }
 
 function Hud() {
-  const { stats, setPanel, finishing, results } = useStore()
+  const { stats, setPanel, finishing, results, towelOn } = useStore()
   const total = Object.values(stats.total).reduce((a, b) => a + b, 0)
   const removed = Object.values(stats.removed).reduce((a, b) => a + b, 0)
   return (
@@ -122,7 +125,9 @@ function Hud() {
           <i className="bar"><b style={{ width: `${total ? (removed / total) * 100 : 0}%` }} /></i>
         </button>
       </div>
-      <button className="chip finish" disabled={finishing || !!results || !total} onClick={finishTreatment}>{finishing ? 'Developing…' : 'Finish'}</button>
+      {towelOn
+        ? <button className="chip finish" onClick={() => { sim.towel.auto = true }}>Lift towel ▴</button>
+        : <button className="chip finish" disabled={finishing || !!results || !total} onClick={finishTreatment}>{finishing ? 'Developing…' : 'Finish'}</button>}
     </>
   )
 }
@@ -164,7 +169,8 @@ export default function App() {
   const sessionKey = useStore((s) => s.sessionKey)
   useEffect(() => {
     const onKey = (e) => {
-      if (sim.devChatOpen || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return
+      if (sim.devChatOpen || sim.menuOpen || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return
+      if (e.key === 'Enter' && useStore.getState().towelOn && sim.towel) { sim.towel.auto = true; return } // keyboard way to lift the towel
       const i = parseInt(e.key, 10)
       if (i >= 1 && i <= TOOLS.length) useStore.getState().setTool(TOOLS[i - 1].id)
       if (e.key === 'm' || e.key === 'M') useStore.getState().setMuted(!useStore.getState().muted)
@@ -173,7 +179,21 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  useEffect(() => { if (sessionKey) captureBefore() }, [sessionKey])
+  const towelDone = useStore((s) => s.towelDone)
+  useEffect(() => { if (sessionKey && towelDone && useStore.getState().started) captureBefore() }, [sessionKey, towelDone])
+
+  // the start menu owns the keyboard and the mouse until a session begins
+  const started = useStore((s) => s.started)
+  useEffect(() => {
+    sim.menuOpen = !started
+    if (!started) { sim.input.down = false; sim.input.inside = false; sim.audio.silenceLoops() }
+  }, [started])
+  useEffect(() => {
+    sim.menuOpen = !useStore.getState().started
+    return useStore.subscribe((s, prev) => {
+      if (['character', 'complexion', 'density', 'towelPrep', 'muted', 'volume', 'ambient'].some((k) => s[k] !== prev[k])) savePrefs(s)
+    })
+  }, [])
   const panel = useStore((s) => s.panel)
 
   return (
@@ -181,6 +201,7 @@ export default function App() {
       <header className="topbar">
         <div className="brand"><span className="brand-mark">✦</span><div><strong>DERMA / ASMR</strong><small>3D EXTRACTION STUDIO</small></div></div>
         <div className="status"><span className="live-dot" /> {sessionKey ? 'SIMULATION READY' : 'LOADING MODEL…'}</div>
+        <button className="menu-btn" onClick={() => useStore.getState().openMenu()}>⌂ Menu</button>
       </header>
       <section className="workspace">
         <Sidebar />
@@ -196,6 +217,7 @@ export default function App() {
         {panel && <div className="scrim" onClick={() => useStore.getState().setPanel(null)} />}
       </section>
       <Results />
+      <Menu />
     </main>
   )
 }

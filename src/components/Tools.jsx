@@ -363,7 +363,8 @@ export default function Tools() {
     const R = rig.current
     if (!R) return
     const stripBusy = useStore.getState().tool === 'strip' && sim.strip && sim.strip.phase !== 'none'
-    R.visible = inp.inside && !(stripBusy && sim.strip.phase !== 'applied')
+    const towelBusy = !!sim.towel && (sim.towel.phase === 'covering' || sim.towel.phase === 'peeling' || sim.towel.phase === 'carry')
+    R.visible = inp.inside && !towelBusy && !(stripBusy && sim.strip.phase !== 'applied')
     T.visible = inp.inside
     if (!inp.inside) { T.snap = true; return }
 

@@ -22,7 +22,9 @@ export const sim = {
     speedPx: 0,
   },
   hit: null, // { point, normal, uv, face, distance }
+  towel: null, // installed by Towel.jsx: warm damp facial towel stage
   strip: null, // installed by PeelStrip.jsx: { phase, items, peel, press, ... }
+  menuOpen: true, // the start menu is showing (game input ignored)
   devChatOpen: false, // dev builds only: true while the developer chat is open (game input is ignored)
   capture: null, // (mime?, quality?) => dataURL of the current frame (installed by Capture in Scene.jsx)
   target: null, // blemish currently under the tool tip

@@ -1,3 +1,4 @@
+import { loadPrefs } from './prefs.js'
 import { create } from 'zustand'
 
 export const TOOLS = [
@@ -10,13 +11,28 @@ export const TOOLS = [
   { id: 'brush', name: 'Cleansing brush', desc: 'Hold to scrub clean', icon: '✺' },
 ]
 
+const pick = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback)
+const saved = (() => {
+  const o = loadPrefs()
+  return {
+    character: pick(o.character, ['female', 'male'], 'female'),
+    complexion: pick(o.complexion, ['fair', 'light', 'medium', 'tan', 'deep'], 'light'),
+    density: pick(o.density, ['light', 'normal', 'heavy'], 'normal'),
+    muted: o.muted === true,
+    ambient: o.ambient !== false,
+    towelPrep: o.towelPrep !== false,
+    volume: typeof o.volume === 'number' && o.volume >= 0 && o.volume <= 1 ? o.volume : 0.7,
+  }
+})()
 const emptyChamber = () => ({ fill: 0, color: '#c9b99a', count: 0 })
 const emptyRun = () => ({ byTool: {}, longest: 0, onStrip: 0, strips: 0, startedAt: 0, finishedAt: 0 })
 
 export const useStore = create((set, get) => ({
   // selection
-  character: 'female',
-  complexion: 'light',
+  started: false, // false → the start menu is showing
+  character: saved.character,
+  complexion: saved.complexion,
+  density: saved.density, // blemish amount: light | normal | heavy (see data/regions.js)
   tool: 'vacuum',
   region: 'full',
   // camera commands (consumed by CameraController)
@@ -24,8 +40,10 @@ export const useStore = create((set, get) => ({
   nudge: null,
   zoomCmd: null,
   // audio
-  volume: 0.7,
-  muted: false,
+  volume: saved.volume,
+  muted: saved.muted,
+  ambient: saved.ambient, // quiet ambient chord under the sounds
+  towelPrep: saved.towelPrep, // start every session with the warm damp towel on the face
   // session
   sessionNonce: 0,
   sessionKey: null, // set once blemishes have been generated for the current session
@@ -33,6 +51,8 @@ export const useStore = create((set, get) => ({
   run: emptyRun(),
   results: null, // { before, after, ... } while the results card is open
   finishing: false,
+  towelOn: false, // the warm towel is on the face (preparation stage)
+  towelDone: true, // false from the moment the towel goes on until it is lifted off
   panel: null, // small screens: 'menu' | 'stats' | null
   chamber: emptyChamber(),
   hint: { text: '', tone: 'info', id: 0 },
@@ -42,7 +62,12 @@ export const useStore = create((set, get) => ({
       character, region: 'full', sessionNonce: s.sessionNonce + 1, viewNonce: s.viewNonce + 1,
       chamber: emptyChamber(), sessionKey: null,
     })),
+  setAmbient: (ambient) => set({ ambient }),
+  setTowelPrep: (towelPrep) => set({ towelPrep }),
+  startGame: () => set({ started: true, panel: null }),
+  openMenu: () => set({ started: false, panel: null }),
   setComplexion: (complexion) => set({ complexion }),
+  setDensity: (density) => set((s) => ({ density, sessionNonce: s.sessionNonce + 1, chamber: emptyChamber(), sessionKey: null })),
   setTool: (tool) => set({ tool, hint: { text: '', tone: 'info', id: get().hint.id + 1 } }),
   focusRegion: (region) => set((s) => ({ region, viewNonce: s.viewNonce + 1 })),
   resetView: () => set((s) => ({ region: 'full', viewNonce: s.viewNonce + 1 })),

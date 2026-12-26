@@ -10,6 +10,10 @@ import { generateBlemishes, paintInherent } from '../lib/generateBlemishes.js'
 import { surfaceAt } from '../lib/surface.js'
 import { mulberry32 } from '../lib/rng.js'
 import { REGION_LIST } from '../data/regions.js'
+import { BLEMISH_TYPES } from '../lib/blemishTypes.js'
+import HeadWrap from './HeadWrap.jsx'
+import { reshapeHead } from '../lib/faceShape.js'
+import Eyelids from './Eyelids.jsx'
 import { resetStrip } from './PeelStrip.jsx'
 
 useGLTF.preload('/models/male.glb')
@@ -21,6 +25,7 @@ export default function Character() {
   const character = useStore((s) => s.character)
   const complexion = useStore((s) => s.complexion)
   const sessionNonce = useStore((s) => s.sessionNonce)
+  const density = useStore((s) => s.density)
   const gltf = useGLTF(`/models/${character}.glb`)
   const headRef = useRef()
   const [headReady, setHeadReady] = useState(null)
@@ -34,11 +39,13 @@ export default function Character() {
   const microNormal = useMemo(() => createMicroNormal(512), [])
   const skin = useMemo(() => new SkinState(1024), [])
 
+  // a private, reshaped copy of the model (shorter forehead, soft lips and cheeks, cavity shading) with its own BVH
   const geometry = useMemo(() => {
-    const g = source.geometry
-    if (!g.boundsTree) g.computeBoundsTree()
+    const g = reshapeHead(source.geometry, character)
+    g.computeBoundsTree()
     return g
-  }, [source])
+  }, [source, character])
+  useEffect(() => () => { geometry.disposeBoundsTree?.(); geometry.dispose() }, [geometry])
 
   const material = useMemo(() => {
     const src = source.material
@@ -61,19 +68,20 @@ export default function Character() {
     sim.effects?.clear()
     resetStrip()
     sim.audio.silenceLoops()
-    const list = generateBlemishes(head, character)
+    const list = generateBlemishes(head, character, density)
     paintInherent(skin, list)
     sim.blemishes = list
     sim.target = null
     sim.tool.grab = null
     const total = {}, remaining = {}
     for (const b of list) {
+      if (BLEMISH_TYPES[b.type].decor) continue // moles are not part of the score
       total[b.type] = (total[b.type] || 0) + 1
       remaining[b.region] = (remaining[b.region] || 0) + 1
     }
     useStore.getState().initStats(`${character}-${sessionNonce}`, total, remaining)
     setHeadReady(head)
-  }, [source, material, geometry, skin, character, sessionNonce])
+  }, [source, material, geometry, skin, character, sessionNonce, density])
 
   useEffect(() => () => { sim.head = null }, [])
 
@@ -81,6 +89,8 @@ export default function Character() {
     <group>
       <mesh ref={headRef} geometry={geometry} material={material} receiveShadow name="head" />
       {headReady && <Brows key={character} head={headReady} character={character} />}
+      {headReady && <HeadWrap key={`wrap-${character}`} head={headReady} character={character} />}
+      {headReady && <Eyelids key={`eyes-${character}`} head={headReady} character={character} />}
     </group>
   )
 }
@@ -88,7 +98,8 @@ export default function Character() {
 // Eyebrows as instanced hair strokes, projected onto the actual face surface.
 function Brows({ head, character }) {
   const ref = useRef()
-  const perSide = 150
+  const browColor = useMemo(() => new THREE.Color(character === 'male' ? '#2b1d15' : '#32231a'), [character])
+  const perSide = 340
   const geo = useMemo(() => {
     const g = new THREE.ConeGeometry(1, 1, 5, 1)
     g.translate(0, 0.5, 0)
@@ -100,38 +111,42 @@ function Brows({ head, character }) {
     if (!mesh) return
     const rng = mulberry32(character === 'male' ? 5 : 6)
     const dummy = new THREE.Object3D()
-    const thick = character === 'male' ? 0.0105 : 0.0075
+    const col = new THREE.Color()
+    const thick = character === 'male' ? 0.0115 : 0.0078
     let i = 0
     for (const side of [-1, 1]) {
       for (let k = 0; k < perSide; k++) {
-        const t = Math.pow(rng(), 0.9)
+        const t = Math.pow(rng(), 1.15) // denser toward the inner end, thinning out toward the tail
         const x = side * (0.085 + t * 0.27)
-        const yc = 0.292 + 0.09 * t * (1 - t)
-        const w = thick * (1 - 0.55 * t)
+        const yc = 0.292 + 0.1 * t * (1 - t) + 0.012 * t
+        const w = thick * (1 - 0.6 * Math.pow(t, 1.4))
         const y = yc + (rng() - 0.5) * 2 * w
         const s = surfaceAt(head, x, y)
         if (!s) continue
-        // hair direction: inner -> outer along the brow, slightly lifted
-        const tan = new THREE.Vector3(side * 0.27, 0.09 * (1 - 2 * t), 0).normalize()
+        // real brow growth: inner hairs point up and outwards, middle ones outwards, tail hairs outwards and down
+        const ang = (0.95 - 1.45 * t) + (rng() - 0.5) * 0.28
+        const tan = new THREE.Vector3(side * Math.cos(ang), Math.sin(ang), 0).normalize()
         tan.addScaledVector(s.normal, -tan.dot(s.normal)).normalize()
-        const dir = tan.addScaledVector(s.normal, 0.18).normalize()
-        const len = 0.014 + rng() * 0.01
-        dummy.position.copy(s.point).addScaledVector(s.normal, -0.001)
+        const dir = tan.addScaledVector(s.normal, 0.16 + rng() * 0.1).normalize()
+        const len = (0.011 + 0.011 * Math.sin(Math.min(1, t * 1.3) * Math.PI * 0.9) + rng() * 0.006) * (0.9 + 0.1 * (1 - t))
+        dummy.position.copy(s.point).addScaledVector(s.normal, -0.0012)
         dummy.quaternion.setFromUnitVectors(Y, dir)
-        dummy.scale.set(0.0011 + rng() * 0.0005, len, 0.0011)
+        dummy.scale.set(0.001 + rng() * 0.0007, len, 0.001 + rng() * 0.0004)
         dummy.updateMatrix()
-        mesh.setMatrixAt(i++, dummy.matrix)
+        mesh.setMatrixAt(i, dummy.matrix)
+        const sh = 0.75 + rng() * 0.5
+        mesh.setColorAt(i, col.setRGB(sh, sh * 0.97, sh * 0.94))
+        i++
       }
     }
     mesh.count = i
     mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
   }, [head, character])
 
   return (
     <instancedMesh ref={ref} args={[geo, undefined, perSide * 2]} frustumCulled={false} raycast={() => null}>
-      <meshStandardMaterial color={character === 'male' ? '#2a1c15' : '#33241b'} roughness={0.55} />
+      <meshStandardMaterial color={browColor} roughness={0.5} />
     </instancedMesh>
   )
 }
-
-export { REGION_LIST }

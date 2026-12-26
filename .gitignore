@@ -3,3 +3,5 @@ dist
 *.log
 # developer notes: screenshots + JSON stay local; the note text and summary live in the commit message
 .devnotes/
+
+.test-out
