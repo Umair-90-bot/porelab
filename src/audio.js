@@ -13,6 +13,11 @@ export class AudioManager {
   }
 
   // Must be called from a user gesture (browsers keep AudioContext suspended until then).
+  block(value) {
+    this.blocked = value
+    if (this.output) this.output.gain.value = value ? 0 : 1
+  }
+
   init() {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') this.ctx.resume()
@@ -22,6 +27,9 @@ export class AudioManager {
     if (!AC) return
     this.ctx = new AC()
     this.master = this.ctx.createGain()
+    this.output = this.ctx.createGain()
+    this.output.gain.value = this.blocked ? 0 : 1
+    this.output.connect(this.ctx.destination)
     const comp = this.ctx.createDynamicsCompressor()
     comp.threshold.value = -20
     comp.ratio.value = 3
@@ -38,9 +46,9 @@ export class AudioManager {
     const send = this.ctx.createGain(); send.gain.value = 0.2
     this.master.connect(comp)
     this.master.connect(send).connect(verb).connect(comp)
-    comp.connect(warm).connect(soft).connect(this.ctx.destination)
+    comp.connect(warm).connect(soft).connect(this.output)
     this.ambientBus = this.ctx.createGain(); this.ambientBus.gain.value = 0
-    this.ambientBus.connect(this.ctx.destination)
+    this.ambientBus.connect(this.output)
     this._applyGain()
     this.noise = this._noiseBuffer(false)
     this.pink = this._noiseBuffer(true)

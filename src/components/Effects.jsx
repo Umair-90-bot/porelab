@@ -102,13 +102,12 @@ export default function Effects() {
         // random lateral direction along the surface for "squeezed out" pieces
         e.side.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
         e.side.addScaledVector(b.normal, -e.side.dot(b.normal)).normalize()
-        if (tool === 'vacuum') { e.kind = 'suck'; e.dur = 0.38 }
+        if (tool === 'vacuum') { e.kind = 'suck'; e.dur = 0.62 }
         else if (tool === 'tweezers') { e.kind = 'carry'; e.dur = 4 }
         else { e.kind = 'rest'; e.dur = 0.4 }
         // a few droplets so it reads as a wet extraction
         const n = b.type === 'inflamed' ? 14 : b.type === 'pustule' || b.type === 'pimple' ? 9 : 5
         api.burst(b.pos, b.normal, m.color, n, 0.05, 0.0028, tool === 'vacuum' ? -0.2 : 1.2)
-        if (b.type === 'inflamed' || b.type === 'pustule') api.burst(b.pos, b.normal, '#b3201e', 4, 0.035, 0.002, 1.2)
       },
 
       dropCarried() {
@@ -185,7 +184,12 @@ export default function Effects() {
     if (!E || !St) return
     const tip = sim.tool.tip, ax = sim.tool.axis
 
-    for (let i = 0; i < MAX_EJ; i++) {
+    // Avoid submitting the entire pool when only a few pieces are on the face.
+    let count = MAX_EJ
+    while (count && !S.ej[count - 1].active) count--
+    E.count = count
+    St.count = count * NS
+    for (let i = 0; i < count; i++) {
       const e = S.ej[i]
       if (!e.active) {
         dummy.scale.setScalar(0); dummy.updateMatrix(); E.setMatrixAt(i, dummy.matrix)
@@ -283,13 +287,14 @@ export default function Effects() {
       E.setMatrixAt(i, dummy.matrix)
       if (e.colorDirty) { E.setColorAt(i, _c.set(e.color)); e.colorDirty = false; if (E.instanceColor) E.instanceColor.needsUpdate = true }
     }
-    E.instanceMatrix.needsUpdate = true
-    St.instanceMatrix.needsUpdate = true
-    if (St.instanceColor) St.instanceColor.needsUpdate = true
+    if (count) E.instanceMatrix.needsUpdate = true
+    if (count) St.instanceMatrix.needsUpdate = true
+    if (count && St.instanceColor) St.instanceColor.needsUpdate = true
 
     // particles
     const p = S.p
-    for (let i = 0; i < MAX_P; i++) {
+    P.count = p.active.lastIndexOf(1) + 1
+    for (let i = 0; i < P.count; i++) {
       if (!p.active[i]) { dummy.scale.setScalar(0); dummy.updateMatrix(); P.setMatrixAt(i, dummy.matrix); continue }
       p.life[i] -= dt
       if (p.life[i] <= 0) { p.active[i] = 0; dummy.scale.setScalar(0); dummy.updateMatrix(); P.setMatrixAt(i, dummy.matrix); continue }
@@ -303,7 +308,7 @@ export default function Effects() {
       P.setMatrixAt(i, dummy.matrix)
       if (p.dirty[i]) { P.setColorAt(i, _c.set(p.color[i])); p.dirty[i] = 0; if (P.instanceColor) P.instanceColor.needsUpdate = true }
     }
-    P.instanceMatrix.needsUpdate = true
+    if (P.count) P.instanceMatrix.needsUpdate = true
   }, -1)
 
   return (

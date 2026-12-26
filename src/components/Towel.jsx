@@ -21,7 +21,7 @@ import { makeTerryNormal } from '../lib/fabric.js'
 export const NXT = 40, NYT = 56
 const PHI = 1.2 // half-angle the towel wraps around the face (ears stay free)
 const Y0 = -0.5, Y1 = 0.6 // chin / neck … up under the head wrap
-const LIFT = 0.0065 // cloth sits this far off the skin
+const LIFT = 0.025 // cloth sits this far off the skin
 const clamp = THREE.MathUtils.clamp
 const ease = (x) => x * x * (3 - 2 * x)
 const _p = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3()
@@ -100,9 +100,12 @@ export function placeTowel() {
   for (let j = 0; j <= NYT; j++) for (let i = 0; i <= NXT; i++) {
     const k = idx(j, i)
     const u = i / NXT, v = j / NYT
-    const wr = 0.0022 * Math.sin(u * 23 + v * 9) * Math.sin(v * 31 - u * 5) + 0.0012 * Math.sin(u * 47 + v * 41)
+    const wr = 0.004 * Math.sin(u * 23 + v * 9) * Math.sin(v * 31 - u * 5) + 0.0012 * Math.sin(u * 47 + v * 41)
     q.set(cur[k] + rawN[k] * wr, cur[k + 1] + rawN[k + 1] * wr, cur[k + 2] + rawN[k + 2] * wr)
     collider.push(q, LIFT * 0.7, nO)
+    // Bridge the nose ridge and lashes where smoothing can cut across the surface.
+    q.z = Math.max(q.z, rawP[k + 2] + 0.025 + wr
+      + 0.03 * Math.exp(-((rawP[k + 1] - 0.18) ** 2) / 0.004) * Math.min(1, Math.abs(rawP[k]) * 9))
     S.rest[k] = q.x; S.rest[k + 1] = q.y; S.rest[k + 2] = q.z
     S.restN[k] = rawN[k]; S.restN[k + 1] = rawN[k + 1]; S.restN[k + 2] = rawN[k + 2]
   }
@@ -120,7 +123,7 @@ export function beginTowelFall() {
   S.phase = 'fall'; S.fallT = 0; S.fall.set(0, 0, 0); S.fallVel.set((Math.random() - 0.5) * 0.04, 0.03, 0)
   // the face is revealed: the session starts now, skin is warm and slightly moist
   S.done = true; S.warm = 1
-  useStore.setState((s) => ({ towelOn: false, towelDone: true, run: { ...s.run, startedAt: performance.now() } }))
+  useStore.setState((s) => ({ towelOn: false, towelDone: true, hint: { text: 'Choose a region to zoom in', tone: 'info', id: s.hint.id + 1 }, run: { ...s.run, startedAt: performance.now() } }))
   sim.audio?.stripLift?.()
 }
 
@@ -328,7 +331,7 @@ export default function Towel() {
   }, 0)
 
   return (
-    <group name="towel">
+    <group name="towel" userData={{ hideInShot: true }}>
       <mesh ref={meshRef} geometry={geo} material={mat} visible={false} castShadow receiveShadow raycast={() => null} frustumCulled={false} renderOrder={2} />
       <points ref={steamRef} geometry={steamGeo} material={steamMat} visible={false} frustumCulled={false} renderOrder={5} raycast={() => null} />
       <mesh ref={finger} material={skinTone} visible={false} castShadow raycast={() => null}>

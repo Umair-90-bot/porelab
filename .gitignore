@@ -5,3 +5,4 @@ dist
 .devnotes/
 
 .test-out
+/release/

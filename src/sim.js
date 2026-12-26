@@ -48,4 +48,4 @@ export const sim = {
   },
 }
 
-if (typeof window !== 'undefined') window.__sim = sim // debugging / automated tests
+if (import.meta.env?.DEV && typeof window !== 'undefined') window.__sim = sim // debugging / automated tests

@@ -3,7 +3,11 @@ import './index.css'
 import App from './App.jsx'
 import { useStore } from './store.js'
 
-if (typeof window !== 'undefined') window.__store = useStore
+import { connectLifecycle } from './lifecycle.js'
+
+if (import.meta.env.DEV) window.__store = useStore
+
+connectLifecycle()
 
 createRoot(document.getElementById('root')).render(<App />)
 

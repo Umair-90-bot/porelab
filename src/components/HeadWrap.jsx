@@ -15,7 +15,7 @@ export default function HeadWrap({ head, character }) {
     const m = new THREE.MeshPhysicalMaterial({
       color: '#f7f5f1', roughness: 0.86, metalness: 0,
       sheen: 1, sheenRoughness: 0.55, sheenColor: new THREE.Color('#ffffff'),
-      normalMap: normalMap || null, normalScale: new THREE.Vector2(0.55, 0.55),
+      normalMap: normalMap || null, normalScale: new THREE.Vector2(0.78, 0.78),
       side: THREE.DoubleSide,
     })
     m.onBeforeCompile = (shader) => {
@@ -25,6 +25,7 @@ export default function HeadWrap({ head, character }) {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vD;')
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vD < 0.0) discard;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 - 0.16 * exp(-abs(vD - 0.034) * 170.0) - 0.09 * exp(-vD * 140.0);')
     }
     m.customProgramCacheKey = () => 'head-wrap-v1'
     return m

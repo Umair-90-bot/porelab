@@ -4,7 +4,7 @@ import { computeBoundsTree } from 'three-mesh-bvh'
 import { loadGlbMesh } from '../tools/glb.mjs'
 import { reshapeHead, mapY, wrapEdgeY } from '../src/lib/faceShape.js'
 import { buildHeadWrap } from '../src/lib/headWrap.js'
-import { buildLashes, buildLidTint, buildCreaseShade, buildLipTint, buildBrowShade } from '../src/lib/eyelids.js'
+import { buildLidMargin, buildLashes, buildLidTint, buildCreaseShade, buildLipTint, buildBrowShade } from '../src/lib/eyelids.js'
 import { makeCollider } from '../src/lib/strands.js'
 let bad = 0
 const ok = (c, m) => { if (!c) { bad++; console.log('  FAIL -', m) } else console.log('  ok -', m) }
@@ -39,7 +39,7 @@ for (const c of ['male', 'female']) {
   let lowest = 9; for (let i = 0; i < P.count; i++) { q.fromBufferAttribute(P, i); if (q.z > 0.3 && Math.abs(q.x) < 0.34) lowest = Math.min(lowest, q.y) }
   ok(lowest > 0.45, `lowest wrap point on the front of the face is well above the brows (y ${lowest.toFixed(2)} vs brows ≈ 0.33)`)
   ok(w.index.count / 3 < 25000, 'wrap is light enough for phones')
-  for (const [k, geo] of Object.entries({ lashes: buildLashes(head, c), lid: buildLidTint(head, c), crease: buildCreaseShade(head, c), lips: buildLipTint(head, c), brow: buildBrowShade(head, c) })) {
+  for (const [k, geo] of Object.entries({ margin: buildLidMargin(head, c), lashes: buildLashes(head, c), lid: buildLidTint(head, c), crease: buildCreaseShade(head, c), lips: buildLipTint(head, c), brow: buildBrowShade(head, c) })) {
     const p = geo.attributes.position; let n = 0, u = 0
     for (let i = 0; i < p.count; i++) { q.fromBufferAttribute(p, i); if (![q.x, q.y, q.z].every(Number.isFinite)) n++; col.query(q, sf); if (q.clone().sub(sf.point).dot(sf.normal) < -0.0003) u++ }
     ok(n === 0 && u === 0, `${k}: finite and resting on / above the skin (${p.count} vertices)`)

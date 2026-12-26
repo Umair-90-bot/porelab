@@ -1,3 +1,4 @@
+import { platform } from '../platform.js'
 import { useEffect, useRef } from 'react'
 import { useStore } from '../store.js'
 
@@ -74,7 +75,7 @@ export default function Results() {
     const file = new File([blob], 'pore-extraction.png', { type: 'image/png' })
     try {
       if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Pore extraction' }); return }
-    } catch { /* user cancelled share – fall through to download */ }
+    } catch (error) { if (error?.name === 'AbortError') return }
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a'); a.href = url; a.download = 'pore-extraction.png'; a.click()
     setTimeout(() => URL.revokeObjectURL(url), 2000)
@@ -84,15 +85,16 @@ export default function Results() {
   return (
     <div className="results-wrap" role="dialog" aria-modal="true" aria-label="Results">
       <div className="results" tabIndex={-1} ref={ref}>
-        <h2>Pore extraction <small>{r.character === 'male' ? 'Male model' : 'Female model'}</small></h2>
+        <h2>{r.left ? "Treatment summary" : "All clear"} <small>{r.character === 'male' ? 'Male model' : 'Female model'}</small></h2>
         <div className="ba">
           <figure>{r.before ? <img src={r.before} alt="Before" /> : <div className="ph" />}<figcaption>Before</figcaption></figure>
           <figure>{r.after ? <img src={r.after} alt="After" /> : <div className="ph" />}<figcaption>After</figcaption></figure>
         </div>
         <div className="big"><span>Pores removed</span><strong>{r.removed}</strong><em>of {r.total}</em></div>
+        <progress style={{width:"100%",accentColor:"#d5a087"}} aria-label="Treatment complete" value={r.removed} max={r.total || 1} />
         <dl>{rows(r).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         <div className="actions">
-          <button className="primary" onClick={save}>Save / share image</button>
+          {!platform.sdk && <button className="primary" onClick={save}>Save / share image</button>}
           <button onClick={() => { close(); resetSession() }}>Play again</button>
           <button onClick={close}>See what’s left</button>
         </div>

@@ -384,7 +384,7 @@ export default function PeelStrip() {
   }
 
   return (
-    <group>
+    <group userData={{ hideInShot: true }}>
       <mesh ref={meshRef} geometry={geo} material={mat} frustumCulled={false} renderOrder={3} raycast={() => null} />
       <instancedMesh ref={strandRef} args={[strandGeo, strandMat, MAXS]} frustumCulled={false} raycast={() => null} castShadow />
       <mesh ref={fingerA} material={skinMat} raycast={() => null} visible={false} castShadow>

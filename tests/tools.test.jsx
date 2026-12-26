@@ -75,7 +75,7 @@ let pair = null, best = 1
 for (const a of sim.blemishes) for (const b of sim.blemishes) if (a !== b && !a.removed && !b.removed && a.type === 'blackhead' && b.type === 'blackhead' && a.pos.distanceTo(b.pos) < best) { best = a.pos.distanceTo(b.pos); pair = [a, b] }
 console.log(`     tightest pair of blackheads is ${best.toFixed(4)} apart`)
 const before = removed()
-px(pair[0].pos); await step(2); await press(60) // long enough for ONE to finish, not enough for the cooldown + second
+px(pair[0].pos); await step(2); await press(65); px(pair[1].pos); await step(180)
 ok(removed() === before + 1 && pair[0].removed && !pair[1].removed, 'the vacuum took the one under the cursor, its closest neighbour stays')
 await release()
 
@@ -117,12 +117,23 @@ ok(left.length < pieces.length && left.length >= 1 && left.every((p) => p.distan
 console.log('Peel strip on the nose')
 useStore.setState({ tool: 'strip' }); await step(2)
 const nose = sim.blemishes.filter((b) => b.region === 'nose' && b.type === 'blackhead' && !b.removed).sort((a, b) => Math.hypot(a.pos.x, a.pos.y - 0.02) - Math.hypot(b.pos.x, b.pos.y - 0.02))[0]
-px(nose.pos); await step(2); inp.down = true; inp.pressed = true; await step(1); inp.pressed = true; await step(90)
+px(nose.pos); await step(2); inp.down = true; inp.pressed = true; await step(1); await step(90)
 const S = sim.strip
 ok(S.items.length >= 10 && !S.items.some((it) => ['mole', 'pimple', 'inflamed', 'pustule', 'whitehead'].includes(it.b.type)), `strip grips only pores (${S.items.length})`)
 for (let i = 0; i < 220; i++) { inp.x += 3; await step(1); if (S.phase === 'carry') break }
 ok(S.phase === 'carry' && S.items.every((it) => it.b.removed), 'peel completes and every gripped pore is out')
 await release(); await step(100)
+
+useStore.setState({ tool: 'tweezers' })
+const quick = isolated('blackhead')
+px(quick.pos)
+inp.origin = { x: inp.x, y: inp.y, ndc: inp.ndc.clone() }
+inp.y += 110
+inp.ndc.y -= 0.275
+inp.pressed = inp.released = true
+inp.inside = inp.down = false
+await step(2)
+ok(quick.removed, 'coalesced drag uses the original target and final release distance')
 
 console.log('Removed stay removed')
 const stillRemoved = sim.blemishes.filter((b) => b.removed).length

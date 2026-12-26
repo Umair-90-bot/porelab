@@ -1,3 +1,4 @@
+import { platform } from './platform.js'
 import { useEffect } from 'react'
 import Scene from './components/Scene.jsx'
 import { useStore, TOOLS } from './store.js'
@@ -40,7 +41,7 @@ function Sidebar() {
 
       <div className="panel-heading tools-heading">AUDIO</div>
       <div className="audio-row">
-        <button className={`mute ${s.muted ? 'on' : ''}`} onClick={() => s.setMuted(!s.muted)} title="Mute">{s.muted ? '🔇' : '🔊'}</button>
+        {!platform.sdk && <button className={`mute ${s.muted ? 'on' : ''}`} onClick={() => s.setMuted(!s.muted)} title="Mute">{s.muted ? '🔇' : '🔊'}</button>}
         <input type="range" min="0" max="1" step="0.01" value={s.volume} onChange={(e) => s.setVolume(parseFloat(e.target.value))} aria-label="Volume" />
       </div>
 
@@ -119,7 +120,7 @@ function Hud() {
   return (
     <>
       <div className="hud">
-        <button className="chip menu" onClick={() => setPanel('menu')} aria-label="Menu">☰</button>
+        <button className="chip panel-toggle" onClick={() => setPanel('menu')} aria-label="Menu">☰</button>
         <button className="chip count" onClick={() => setPanel('stats')} aria-label="Session details">
           <strong>{removed}</strong><span>/ {total}</span>
           <i className="bar"><b style={{ width: `${total ? (removed / total) * 100 : 0}%` }} /></i>
@@ -139,7 +140,7 @@ function ViewportOverlay() {
       <div className="regionbar">
         <button className={s.region === 'full' ? 'on' : ''} onClick={s.resetView}>{REGION_LABELS.full}</button>
         {REGION_LIST.map((r) => (
-          <button key={r} className={s.region === r ? 'on' : ''} onClick={() => s.focusRegion(r)}>{REGION_LABELS[r]}</button>
+          <button key={r} className={s.region === r ? 'on' : ''} onClick={() => s.focusRegion(r)}>{REGION_LABELS[r]}{s.stats.remainingByRegion[r] === 0 ? ' \u2713' : ''}</button>
         ))}
       </div>
       <div className="viewctl">
@@ -169,21 +170,21 @@ export default function App() {
   const sessionKey = useStore((s) => s.sessionKey)
   useEffect(() => {
     const onKey = (e) => {
-      if (sim.devChatOpen || sim.menuOpen || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return
+      if (useStore.getState().results || useStore.getState().paused || sim.devChatOpen || sim.menuOpen || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return
       if (e.key === 'Enter' && useStore.getState().towelOn && sim.towel) { sim.towel.auto = true; return } // keyboard way to lift the towel
       const i = parseInt(e.key, 10)
       if (i >= 1 && i <= TOOLS.length) useStore.getState().setTool(TOOLS[i - 1].id)
-      if (e.key === 'm' || e.key === 'M') useStore.getState().setMuted(!useStore.getState().muted)
+      if (!platform.sdk && (e.key === 'm' || e.key === 'M')) useStore.getState().setMuted(!useStore.getState().muted)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const started = useStore((s) => s.started)
   const towelDone = useStore((s) => s.towelDone)
-  useEffect(() => { if (sessionKey && towelDone && useStore.getState().started) captureBefore() }, [sessionKey, towelDone])
+  useEffect(() => { if (sessionKey && towelDone && useStore.getState().started) captureBefore() }, [sessionKey, towelDone, started])
 
   // the start menu owns the keyboard and the mouse until a session begins
-  const started = useStore((s) => s.started)
   useEffect(() => {
     sim.menuOpen = !started
     if (!started) { sim.input.down = false; sim.input.inside = false; sim.audio.silenceLoops() }
@@ -191,31 +192,34 @@ export default function App() {
   useEffect(() => {
     sim.menuOpen = !useStore.getState().started
     return useStore.subscribe((s, prev) => {
-      if (['character', 'complexion', 'density', 'towelPrep', 'muted', 'volume', 'ambient'].some((k) => s[k] !== prev[k])) savePrefs(s)
+      if (['character', 'complexion', 'density', 'towelPrep', 'muted', 'volume', 'ambient', 'best'].some((k) => s[k] !== prev[k])) savePrefs(s)
     })
   }, [])
   const panel = useStore((s) => s.panel)
+  const locked = useStore(s => !!s.results || s.finishing)
 
   return (
-    <main className="studio">
-      <header className="topbar">
-        <div className="brand"><span className="brand-mark">✦</span><div><strong>DERMA / ASMR</strong><small>3D EXTRACTION STUDIO</small></div></div>
+    <main className={started ? "studio" : "studio setup"}>
+      <header className="topbar" inert={locked}>
+        <div className="brand"><span className="brand-mark">✦</span><div><strong>PORELAB</strong><small>3D EXTRACTION STUDIO</small></div></div>
         <div className="status"><span className="live-dot" /> {sessionKey ? 'SIMULATION READY' : 'LOADING MODEL…'}</div>
         <button className="menu-btn" onClick={() => useStore.getState().openMenu()}>⌂ Menu</button>
       </header>
-      <section className="workspace">
+      <section className="workspace" inert={locked || !started}>
         <Sidebar />
         <section className="viewport">
-          <Hud />
-          <ViewportOverlay />
+          {started && <Hud />}
+          {started && <ViewportOverlay />}
           <Scene />
-          <HintBar />
-          <Dock />
+          {!sessionKey && <div className="preparing" role="status">Preparing face...</div>}
+          {started && <HintBar />}
+          {started && <Dock />}
           <div className="zoom-note">LEFT BUTTON · USE TOOL &nbsp;·&nbsp; RIGHT-DRAG · ROTATE &nbsp;·&nbsp; WHEEL · ZOOM</div>
         </section>
         <Rightbar />
         {panel && <div className="scrim" onClick={() => useStore.getState().setPanel(null)} />}
       </section>
+      {location.hash === '#perf' && <output id="meter" style={{position:'fixed',top:0,right:0,background:'#111',color:'white',zIndex:100,pointerEvents:'none'}} />}
       <Results />
       <Menu />
     </main>

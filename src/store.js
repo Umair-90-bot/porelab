@@ -1,3 +1,4 @@
+import { platform } from './platform.js'
 import { loadPrefs } from './prefs.js'
 import { create } from 'zustand'
 
@@ -18,7 +19,8 @@ const saved = (() => {
     character: pick(o.character, ['female', 'male'], 'female'),
     complexion: pick(o.complexion, ['fair', 'light', 'medium', 'tan', 'deep'], 'light'),
     density: pick(o.density, ['light', 'normal', 'heavy'], 'normal'),
-    muted: o.muted === true,
+    best: Number.isSafeInteger(o.best) && o.best > 0 ? o.best : 0,
+    muted: !platform.sdk && o.muted === true,
     ambient: o.ambient !== false,
     towelPrep: o.towelPrep !== false,
     volume: typeof o.volume === 'number' && o.volume >= 0 && o.volume <= 1 ? o.volume : 0.7,
@@ -29,6 +31,8 @@ const emptyRun = () => ({ byTool: {}, longest: 0, onStrip: 0, strips: 0, started
 
 export const useStore = create((set, get) => ({
   // selection
+  best: saved.best,
+  paused: false,
   started: false, // false → the start menu is showing
   character: saved.character,
   complexion: saved.complexion,
@@ -64,8 +68,8 @@ export const useStore = create((set, get) => ({
     })),
   setAmbient: (ambient) => set({ ambient }),
   setTowelPrep: (towelPrep) => set({ towelPrep }),
-  startGame: () => set({ started: true, panel: null }),
-  openMenu: () => set({ started: false, panel: null }),
+  startGame: () => set(s => ({ started: true, panel: null, run: { ...s.run, startedAt: performance.now() - (s.elapsed || 0) } })),
+  openMenu: () => set(s => ({ elapsed: performance.now() - s.run.startedAt, started: false, panel: null, region: 'full', viewNonce: s.viewNonce + 1 })),
   setComplexion: (complexion) => set({ complexion }),
   setDensity: (density) => set((s) => ({ density, sessionNonce: s.sessionNonce + 1, chamber: emptyChamber(), sessionKey: null })),
   setTool: (tool) => set({ tool, hint: { text: '', tone: 'info', id: get().hint.id + 1 } }),
@@ -75,13 +79,13 @@ export const useStore = create((set, get) => ({
   zoomView: (dir) => set({ zoomCmd: { dir, id: Math.random() } }),
   setVolume: (volume) => set({ volume }),
   setMuted: (muted) => set({ muted }),
-  resetSession: () => set((s) => ({ sessionNonce: s.sessionNonce + 1, chamber: emptyChamber(), sessionKey: null, results: null, finishing: false })),
+  resetSession: () => set((s) => ({ sessionNonce: s.sessionNonce + 1, region: 'full', viewNonce: s.viewNonce + 1, chamber: emptyChamber(), sessionKey: null, results: null, finishing: false })),
   setPanel: (panel) => set((s) => ({ panel: s.panel === panel ? null : panel })),
   setResults: (results) => set({ results }),
 
   // called by the simulation
   initStats: (key, total, remainingByRegion) =>
-    set({ sessionKey: key, stats: { total, removed: {}, remainingByRegion, opened: 0 }, run: { ...emptyRun(), startedAt: performance.now() } }),
+    set({ elapsed: 0, sessionKey: key, stats: { total, removed: {}, remainingByRegion, opened: 0 }, run: { ...emptyRun(), startedAt: performance.now() } }),
   recordExtraction: (type, region, tool = 'vacuum', len = 0) =>
     set((s) => ({
       run: {

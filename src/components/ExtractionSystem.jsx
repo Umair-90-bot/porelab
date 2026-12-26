@@ -15,12 +15,12 @@ const _v = new THREE.Vector3()
 
 const REACH = { vacuum: 0.012, tweezers: 0.007, loop: 0.014, lancet: 0.006 }
 const _sa = new THREE.Vector3(), _sb = new THREE.Vector3()
-const VERB = { vacuum: 'hold to extract', tweezers: 'click, then drag away to pull', loop: 'hold to press and squeeze' }
+const VERB = { vacuum: 'hold to extract', tweezers: 'press, then drag away to pull', loop: 'hold to press and squeeze' }
 const IDLE = {
   vacuum: 'Vacuum — press and hold over a single blemish',
   tweezers: 'Tweezers — click a blackhead or filament, then drag away to pull it out',
   loop: 'Loop — hold over a blemish to press and squeeze it out',
-  lancet: 'Lancet — click a closed whitehead, pimple or pustule to open it',
+  lancet: 'Lancet — tap a closed pimple or pustule to open it',
   strip: 'Peel strip — tap to lay it on the skin, hold to press it on, then drag to peel',
   pad: 'Cotton cloth — press and drag to wipe softly',
   brush: 'Cleansing brush — press and scrub to clean the skin',
@@ -106,7 +106,7 @@ function stroke(hit, radius, ch, amount, mode) {
   const sk = sim.skin
   if (prev.has && prev.face >= 0 && prev.uv.distanceTo(hit.uv) < 0.03) {
     const dist = prev.point.distanceTo(hit.point)
-    const steps = Math.min(8, Math.ceil(dist / (radius * 0.5)))
+    const steps = clamp(Math.ceil(dist / (radius * 0.5)), 1, 8)
     for (let i = 1; i <= steps; i++) {
       const t = i / steps
       sk.stamp(
@@ -128,6 +128,12 @@ export default function ExtractionSystem() {
     const tool = st.tool
     sim.camera = camera
     if (!sim.head || !sim.skin) return
+    if (!st.started || st.finishing || st.results || st.panel) {
+      inp.down = inp.inside = inp.pressed = false
+      sim.target = sim.hit = null
+      prev.has = false
+      return
+    }
 
     // ---------------- tool switch: drop anything in progress
     if (last.current.tool !== tool) {
@@ -148,8 +154,10 @@ export default function ExtractionSystem() {
 
     // ---------------- cursor ray -> exact surface point
     sim.hit = null
-    if (inp.inside) {
-      raycaster.setFromCamera(inp.ndc, camera)
+    // A whole tap or short drag can arrive between two animation frames.
+    const origin = inp.pressed && inp.origin
+    if (inp.inside || origin) {
+      raycaster.setFromCamera(origin ? origin.ndc : inp.ndc, camera)
       raycaster.firstHitOnly = true
       const h = raycaster.intersectObject(sim.head, false)[0]
       if (h) sim.hit = hitInfo(sim.head, h, hitStore)
@@ -170,11 +178,11 @@ export default function ExtractionSystem() {
       const pullPx = clamp(Math.min(size.width, size.height) * 0.5, 170, 380)
       if (TW.phase === 'carry') {
         if (inp.released && !TW.auto) { beginTowelFall(); sim.audio.drop() }
-        st.say('Let go to put the towel aside', 'info', 600)
+        if (!inp.released) st.say(TW.auto ? 'Lifting the towel' : 'Let go to put the towel aside', 'info', 600)
       } else {
         if (!TW.auto) {
-          if (inp.pressed && hit) { TW.gdown = true; TW.gx = inp.x; TW.gy = inp.y; TW.p0 = TW.peel; if (TW.peel > 0.01) TW.dirLocked = true; sim.audio.clothPat() }
-          if (inp.down && TW.gdown) {
+          if (inp.pressed && hit) { TW.gdown = true; TW.gx = origin ? origin.x : inp.x; TW.gy = origin ? origin.y : inp.y; TW.p0 = TW.peel; if (TW.peel > 0.01) TW.dirLocked = true; sim.audio.clothPat() }
+          if ((inp.down || (inp.released && !inp.cancelled)) && TW.gdown) {
             const dx = inp.x - TW.gx, dy = inp.y - TW.gy
             if (TW.phase === 'covering' && Math.hypot(dx, dy) >= 16) {
               TW.phase = 'peeling'
@@ -187,9 +195,9 @@ export default function ExtractionSystem() {
               if (TW.peel >= 0.995) { beginTowelCarry(); st.say('Face uncovered — let go to put the towel aside', 'ok', 3000) }
             }
           }
-          if (inp.released) { TW.gdown = false; if (TW.phase === 'peeling' && TW.peel < 0.995) TW.phase = 'covering' }
+          if (inp.released) { if (TW.phase === 'carry') beginTowelFall(); TW.gdown = false; if (TW.phase === 'peeling' && TW.peel < 0.995) TW.phase = 'covering' }
         }
-        st.say(TW.phase === 'peeling' ? `Lifting the towel… ${Math.round(TW.peel * 100)}%` : 'Warm damp towel on — press and drag it off the face (or press Enter)', 'info', 600)
+        if (!inp.released && !TW.auto) st.say(TW.phase === 'peeling' ? `Lifting the towel… ${Math.round(TW.peel * 100)}%` : 'Warm damp towel on — press and drag it off the face (or press Enter)', 'info', 600)
       }
       // soft cloth sound while it moves
       const lvl = TW.phase === 'peeling' && inp.down ? clamp(Math.abs(TW.peelVel) * 0.7, 0, 0.6) : 0
@@ -198,19 +206,19 @@ export default function ExtractionSystem() {
       const full = st.chamber.fill >= 1
       sim.target = hit ? pickTarget(hit, REACH.vacuum, sim.target && sim.target.progress > 0 ? sim.target : null) : null
       const t = sim.target
-      const on = inp.down && inp.inside && !full
-      const cooling = T.cool > 0 // a short pause after every extraction, so a dense cluster is never swept away in one go
-      if (cooling) T.cool -= dt
+      if (inp.pressed || !inp.down) T.spent = false
+      const on = inp.down && inp.inside && !full && !T.spent
+      if (T.spent) st.say('Release to aim at the next pore', 'ok')
       T.suction += ((on ? 1 : 0) - T.suction) * Math.min(1, dt * 9)
       if (t) {
         const el = eligible(t, 'vacuum')
         sim.reticle = el
-        if (on && el === 'ok' && !cooling) {
+        if (on && el === 'ok') {
           active = t
           t.progress += dt / BLEMISH_TYPES[t.type].dur.vacuum
           showPlug(t, Math.min(1, t.progress), 'vacuum')
           t.plugDir.copy(t.normal).addScaledVector(_v.set(Math.sin(state.clock.elapsedTime * 34), Math.cos(state.clock.elapsedTime * 29), 0), 0.05 * t.progress).normalize()
-          if (t.progress >= 1) { extract(t, 'vacuum'); T.cool = 0.45 }
+          if (t.progress >= 1) { extract(t, 'vacuum'); T.spent = true }
         }
       }
       if (full && inp.down) st.say('Collection chamber is full — empty it in the side panel', 'warn', 2500)
@@ -229,21 +237,22 @@ export default function ExtractionSystem() {
       if (inp.pressed && !T.grab && t && hit) {
         const el = eligible(t, 'tweezers')
         if (el === 'ok') {
-          T.grab = t; T.pull = 0; T.success = false; T.grabX = inp.x; T.grabY = inp.y
+          T.grab = t; T.pull = 0; T.success = false; T.grabX = origin ? origin.x : inp.x; T.grabY = origin ? origin.y : inp.y
           sim.audio.click()
         } else sim.audio.tick()
       }
       if (T.grab) {
         const b = T.grab
-        if (inp.down) {
+        if (inp.down || (inp.released && !inp.cancelled)) {
           if (!T.success) {
             active = b
-            T.pull = clamp(Math.hypot(inp.x - T.grabX, inp.y - T.grabY) / BLEMISH_TYPES[b.type].pullPx, 0, 1)
+            T.pull = clamp(Math.hypot(inp.x - T.grabX, inp.y - T.grabY) / (BLEMISH_TYPES[b.type].pullPx * (inp.pointerType === "touch" ? 0.8 : 1)), 0, 1)
             b.progress = T.pull
             showPlug(b, T.pull, 'tweezers')
             if (T.pull >= 1) { T.success = true; extract(b, 'tweezers') }
           }
-        } else {
+        }
+        if (!inp.down) {
           if (T.success) { sim.effects?.dropCarried(); sim.audio.drop() }
           else { sim.audio.release(); st.say('Pull further away from the skin to get it out', 'warn', 2200) }
           T.grab = null; T.pull = 0; T.success = false
@@ -285,6 +294,9 @@ export default function ExtractionSystem() {
       if (S.phase === 'none') {
         if (inp.pressed && hit) {
           placeStrip(hit, camera)
+          // A single continuous press can place, bond and peel.
+          S.gdown = true
+          S.gx = inp.x; S.gy = inp.y; S.p0 = 0; S.began = false
           sim.audio.stripPat()
           const n = S.items.length
           st.say(n ? `Strip on — ${n} pore${n === 1 ? '' : 's'} underneath. Hold to press it on` : 'Strip on — no pores under it here, peel it off and try another spot', n ? 'ok' : 'warn', 2600)
@@ -343,6 +355,7 @@ export default function ExtractionSystem() {
                 const bonded = it.rank < 0.12 + 0.88 * S.press
                 if (bonded) {
                   const sz = clamp(b.r / 0.009, 0.7, 1.5)
+                  it.extracted = true
                   extract(b, 'strip')
                   addStrands(it, sz)
                   sim.audio.stripPop(sz)
@@ -353,8 +366,8 @@ export default function ExtractionSystem() {
                 }
               }
             }
-            const left = S.items.filter((x) => !x.popped).length
-            if (S.peel < 1) st.say(`Peeling… ${S.items.length - left}/${S.items.length} pores out`, 'info', 500)
+            const taken = S.items.reduce((sum, x) => sum + Number(!!x.extracted), 0)
+            if (S.peel < 1) st.say(`Peeling… ${taken}/${S.items.length} pores out`, 'info', 500)
           }
         }
         if (inp.released) {
@@ -395,7 +408,7 @@ export default function ExtractionSystem() {
       if (T.actT < 1) T.actT = Math.min(1, T.actT + dt / 0.3)
       if (T.pending) {
         T.pending.t -= dt
-        if (T.pending.t <= 0) { if (!T.pending.b.removed) openBlemish(T.pending.b); T.pending = null }
+        if (T.pending.t <= 0) { if (!T.pending.b.removed) { openBlemish(T.pending.b); st.say('Opened - switch to the loop or vacuum', 'ok', 1800) }; T.pending = null }
       }
       if (inp.pressed && hit && T.actT >= 0.6) {
         T.actT = 0
@@ -408,14 +421,15 @@ export default function ExtractionSystem() {
       sim.target = null
       const brush = tool === 'brush'
       const rad = brush ? 0.055 : 0.05
-      const speed = hit && prev.has ? prev.point.distanceTo(hit.point) / dt : 0
+      const speed = hit && prev.has ? prev.point.distanceTo(hit.point) / Math.max(dt, 0.001) : 0
       if (inp.pressed && hit && !brush) sim.audio.clothPat()
       T.spin += ((brush ? (holding ? 1 : 0.18) : 0) - T.spin) * Math.min(1, dt * 6)
       if (holding) {
         // residue is removed under the pad; redness is soothed a little (pad only). Blemishes are never touched.
         const before = sim.skin.sample(hit.uv.x, hit.uv.y, 1)
-        stroke(hit, rad, 1, brush ? 0.55 : 0.45, -1)
-        if (!brush) stroke(hit, rad, 0, 0.12, -1)
+        const force = Math.min(1, dt * 60) * (brush ? T.spin : Math.min(1, speed * 8))
+        stroke(hit, rad, 1, force * (brush ? 0.55 : 0.45), -1)
+        if (!brush) stroke(hit, rad, 0, 0.12 * force, -1)
         const wiped = sim.effects?.wipeAt(hit.point, rad * 1.1) || 0
         if (!brush) T.dirt = Math.min(1, T.dirt + wiped * 0.07 + before * 0.4 * dt * Math.min(1, speed * 4))
         if (brush) { sim.effects?.foam(hit.point, hit.normal) }
@@ -478,6 +492,7 @@ export default function ExtractionSystem() {
     if (inp.inside && inp.down && tg && !tg.removed && !active && !T.grab && tool !== 'lancet' && tool !== 'pad' && tool !== 'brush' && tool !== 'strip') {
       const el = eligible(tg, tool)
       if (el === 'closed') st.say(`${BLEMISH_TYPES[tg.type].label} is closed — open it with the lancet first`, 'warn', 1800)
+      else if (BLEMISH_TYPES[tg.type].decor) st.say('Mole - leave this spot alone', 'info')
       else if (el === 'wrong') st.say(`${BLEMISH_TYPES[tg.type].label}: use the ${BLEMISH_TYPES[tg.type].tools.map(toolName).join(' or ')} for this`, 'warn', 1800)
     }
 
@@ -485,6 +500,7 @@ export default function ExtractionSystem() {
     if (hit) { prev.point.copy(hit.point); prev.uv.copy(hit.uv); prev.face = hit.face; prev.has = true }
     else prev.has = false
     inp.pressed = false
+    inp.origin = null
     inp.released = false
     sim.skin.update(dt)
     if (!inp.inside || !inp.down) { /* keep audio loops honest when the cursor leaves */ }

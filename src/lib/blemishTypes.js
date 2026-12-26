@@ -3,21 +3,21 @@
 // dur: seconds of sustained effort per tool; material: what comes out.
 export const BLEMISH_TYPES = {
   blackhead: {
-    label: 'Blackhead', r: [0.0052, 0.0095], domeH: 0.3, color: '#211a17', rough: 0.62,
+    label: 'Blackhead', r: [0.0052, 0.0095], domeH: 0.14, color: '#382420', rough: 0.62,
     needsOpen: false, tools: ['vacuum', 'tweezers', 'loop', 'strip'], dur: { vacuum: 0.9, loop: 0.8 }, pullPx: 55, stringy: true,
     redness: 0.22, residue: 0.35, volume: 0.02,
     material: { color: '#2a2320', len: 0.02, thick: 0.0042 },
   },
   whitehead: {
     // small raised pale / skin-coloured bump: a gentle press pops it, no lancet needed. Creamy, not stringy.
-    label: 'Whitehead', r: [0.0048, 0.0092], domeH: 0.75, color: '#f3e9d6', rough: 0.42, cream: true,
+    label: 'Whitehead', r: [0.0048, 0.0092], domeH: 0.52, color: '#f3e9d6', rough: 0.42, cream: true,
     needsOpen: false, tools: ['vacuum', 'tweezers', 'loop'], dur: { vacuum: 0.75, loop: 0.65 }, pullPx: 42,
     redness: 0.3, residue: 0.5, volume: 0.03,
     head: { scale: 0.0, openScale: 0.3, openColor: '#c99a80' },
     material: { color: '#f1e6cb', len: 0.012, thick: 0.0065 },
   },
   filament: {
-    label: 'Sebaceous filament', r: [0.0055, 0.008], domeH: 0.22, color: '#8c8368', rough: 0.5,
+    label: 'Sebaceous filament', r: [0.0055, 0.008], domeH: 0.22, color: '#99725b', rough: 0.5,
     needsOpen: false, tools: ['vacuum', 'tweezers', 'loop', 'strip'], dur: { vacuum: 0.7, loop: 0.7 }, pullPx: 50, stringy: true,
     redness: 0.1, residue: 0.2, volume: 0.012,
     material: { color: '#cdc49c', len: 0.032, thick: 0.0024 },
@@ -45,13 +45,13 @@ export const BLEMISH_TYPES = {
   },
   // Moles are part of the face, not a problem to treat: they show up (flat or raised, sometimes large) but no tool removes them.
   mole: {
-    label: 'Mole', r: [0.0065, 0.0135], domeH: 0.35, color: '#4a2f24', rough: 0.55, decor: true,
+    label: 'Mole', r: [0.0065, 0.0135], domeH: 0.12, color: '#593c2e', rough: 0.55, decor: true,
     needsOpen: false, tools: [], dur: {}, pullPx: 0,
     redness: 0, residue: 0, volume: 0,
     material: { color: '#4a2f24', len: 0.01, thick: 0.004 },
   },
   bigpore: {
-    label: 'Enlarged pore', r: [0.009, 0.013], domeH: 0.12, color: '#3e322c', rough: 0.55,
+    label: 'Enlarged pore', r: [0.009, 0.013], domeH: 0.065, color: '#684131', rough: 0.55,
     needsOpen: false, tools: ['vacuum', 'loop', 'strip'], dur: { vacuum: 1.0, loop: 0.9 }, pullPx: 55, stringy: true,
     redness: 0.15, residue: 0.3, volume: 0.035,
     material: { color: '#d6c28a', len: 0.022, thick: 0.0048 },

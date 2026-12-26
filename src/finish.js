@@ -4,12 +4,30 @@ import { useStore } from './store.js'
 export const shots = { before: null }
 
 // Grab the "before" picture once a fresh session has settled on the full-face view.
+function delayWhilePlaying(callback, ms) {
+  let start, timer, remaining = ms
+  const resume = () => {
+    start = performance.now()
+    timer = setTimeout(() => { stop(); callback() }, remaining)
+  }
+  const stop = useStore.subscribe((next, prev) => {
+    if (next.paused === prev.paused) return
+    if (!next.paused) resume()
+    else { clearTimeout(timer); remaining -= performance.now() - start }
+  })
+  if (!useStore.getState().paused) resume()
+  return () => { stop(); clearTimeout(timer) }
+}
+let timer
 export function captureBefore() {
+  if (shots.key === useStore.getState().sessionKey && shots.before) return
+  shots.key = useStore.getState().sessionKey
+  timer?.()
   shots.before = null
-  setTimeout(() => {
+  timer = delayWhilePlaying(() => {
     const st = useStore.getState()
-    if (st.region === 'full' && sim.capture) shots.before = sim.capture()
-  }, 1900) // the towel needs a moment to fall away and the skin a moment to settle
+    if (st.started && !st.towelOn && !st.paused && !st.finishing && !st.results && !Object.keys(st.stats.removed).length && sim.capture) shots.before = sim.capture()
+  }, 120)
 }
 
 // Fly back to the full face, take the "after" picture, then open the results card.
@@ -19,12 +37,18 @@ export async function finishTreatment() {
   useStore.setState({ finishing: true })
   st.resetView()
   sim.audio.silenceLoops()
-  await new Promise((r) => setTimeout(r, 1300))
+  await new Promise((r) => delayWhilePlaying(r, 1300))
+  const current = useStore.getState()
+  if (!current.finishing || current.sessionKey !== st.sessionKey || !current.started) {
+    useStore.setState({ finishing: false })
+    return
+  }
   const after = sim.capture ? sim.capture() : null
   const s = useStore.getState()
   const removed = Object.values(s.stats.removed).reduce((a, b) => a + b, 0)
   const total = Object.values(s.stats.total).reduce((a, b) => a + b, 0)
   useStore.setState({
+    best: Math.max(s.best, removed),
     finishing: false,
     results: {
       before: shots.before, after, removed, total,

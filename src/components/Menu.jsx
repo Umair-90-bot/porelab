@@ -1,3 +1,4 @@
+import { platform } from '../platform.js'
 import { useEffect, useRef } from 'react'
 import { useStore } from '../store.js'
 import { COMPLEXIONS, DENSITY } from '../data/regions.js'
@@ -5,14 +6,14 @@ import { COMPLEXIONS, DENSITY } from '../data/regions.js'
 export default function Menu() {
   const s = useStore()
   const startRef = useRef(null)
-  useEffect(() => { if (!s.started) startRef.current?.focus() }, [s.started])
+  useEffect(() => { if (!s.started) startRef.current?.focus({ preventScroll: true }) }, [s.started])
   if (s.started) return null
   return (
     <div className="menu-wrap" role="dialog" aria-modal="true" aria-label="Start menu">
       <div className="menu">
         <header className="menu-head">
           <span className="brand-mark">✦</span>
-          <div><h1>Derma / ASMR</h1><p>3D extraction studio · headphones recommended</p></div>
+          <div><h1>PoreLab</h1><p>{s.best ? 'Best session - ' + s.best + (s.best === 1 ? ' pore cleared' : ' pores cleared') : '3D extraction studio - headphones recommended'}</p></div>
         </header>
 
         <section>
@@ -45,10 +46,10 @@ export default function Menu() {
         </section>
 
         <div className="menu-actions">
-          <button className="start" ref={startRef} onClick={s.startGame}>Begin session ▸</button>
+          <button className="start" ref={startRef} onClick={s.startGame}>{s.run.startedAt && Object.keys(s.stats.removed).length ? "Resume session" : "Begin session"} ▸</button>
           <button className="soundtoggle" onClick={() => s.setTowelPrep(!s.towelPrep)} aria-pressed={s.towelPrep}>{s.towelPrep ? '♨ Warm towel preparation on' : '♨ Warm towel preparation off'}</button>
           <div className="soundrow">
-            <button className="soundtoggle" onClick={() => s.setMuted(!s.muted)} aria-pressed={!s.muted}>{s.muted ? '🔇 Sound off' : '🔊 Sound on'}</button>
+            {!platform.sdk && <button className="soundtoggle" onClick={() => s.setMuted(!s.muted)} aria-pressed={!s.muted}>{s.muted ? '🔇 Sound off' : '🔊 Sound on'}</button>}
             <button className="soundtoggle" onClick={() => s.setAmbient(!s.ambient)} aria-pressed={s.ambient}>{s.ambient ? '🌙 Calm ambience on' : '🌙 Calm ambience off'}</button>
           </div>
         </div>

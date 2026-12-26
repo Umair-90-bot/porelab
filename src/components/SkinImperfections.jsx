@@ -34,9 +34,9 @@ function Layers() {
   useMemo(() => { for (const b of list) b.colorDirty = true }, [complexion, list])
 
   const geos = useMemo(() => {
-    const d = new THREE.SphereGeometry(1, 22, 11, 0, Math.PI * 2, 0, Math.PI / 2)
+    const d = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2)
     d.rotateX(Math.PI / 2) // apex along +Z (the surface normal after the quaternion is applied)
-    return { dome: d, ball: new THREE.SphereGeometry(1, 14, 10), ring: new THREE.TorusGeometry(1, 0.07, 6, 40) }
+    return { dome: d, ball: new THREE.SphereGeometry(1, 10, 7), ring: new THREE.TorusGeometry(1, 0.07, 6, 40) }
   }, [])
 
   useFrame((state, delta) => {
@@ -44,10 +44,13 @@ function Layers() {
     const t = state.clock.elapsedTime
     const D = dome.current, H = head.current, P = plug.current
     if (!D) return
+    // Head slots are stable. Draw only live plugs, packed at the front.
+    let heads = 0, plugs = 0
     let any = false, colorsChanged = false
     for (let i = 0; i < n; i++) {
       const b = list[i]
       const T = BLEMISH_TYPES[b.type]
+      const slot = T.head?.scale ? heads++ : -1
       if (b.removed) b.removeT += dt
       // Only rebuild an instance when something about it changed (most of the ~330 blemishes sit still).
       const sig = b.swell + b.flatten * 3 + b.plugLen * 7 + (b.opened ? 0.5 : 0) + (b.removed ? 1 + Math.min(b.removeT, 0.3) * 11 : 0) + b.progress * 0.37
@@ -58,7 +61,7 @@ function Layers() {
         const fade = b.removed ? Math.max(0, 1 - b.removeT / 0.28) : 1
 
         // dome (the lesion body); ax / ay make every one a slightly different oval
-        const rr = b.r * (1 + b.swell * 0.14)
+        const rr = (b.type === 'blackhead' || b.type === 'filament' ? 0.76 : T.cream || T.decor ? 0.85 : 1) * b.r * (1 + b.swell * 0.14)
         const h = T.domeH * b.r * (1 + b.swell * 0.35) * (1 - b.flatten * 0.75)
         const sink = 0.22 * b.r
         dummy.position.copy(b.pos).addScaledVector(b.normal, -sink)
@@ -77,44 +80,50 @@ function Layers() {
           dummy.scale.set(b.r * hs * fade, b.r * hs * fade, b.r * hs * 0.55 * fade)
         } else dummy.scale.setScalar(0)
         dummy.updateMatrix()
-        H.setMatrixAt(i, dummy.matrix)
+        if (slot >= 0) H.setMatrixAt(slot, dummy.matrix)
 
-        // plug being drawn out of the pore
-        if (b.plugLen > 0.0004 && !b.removed) {
-          const m = T.material
-          const th = m.thick * (1.0 - 0.18 * Math.min(1, b.plugLen / m.len))
-          dummy.position.copy(b.pos).addScaledVector(b.plugDir, b.plugLen * 0.5 - 0.1 * b.r)
-          _q.setFromUnitVectors(Z, b.plugDir)
-          dummy.quaternion.copy(_q)
-          dummy.scale.set(th, th, b.plugLen * 0.5)
-        } else dummy.scale.setScalar(0)
+      }
+      // plug being drawn out of the pore
+      if (b.plugLen > 0.0004 && !b.removed) {
+        const m = T.material
+        const th = m.thick * (1.0 - 0.18 * Math.min(1, b.plugLen / m.len))
+        dummy.position.copy(b.pos).addScaledVector(b.plugDir, b.plugLen * 0.5 - 0.1 * b.r)
+        _q.setFromUnitVectors(Z, b.plugDir)
+        dummy.quaternion.copy(_q)
+        dummy.scale.set(th, th, b.plugLen * 0.5)
         dummy.updateMatrix()
-        P.setMatrixAt(i, dummy.matrix)
+        P.setMatrixAt(plugs, dummy.matrix)
+        P.setColorAt(plugs++, colA.set(m.color))
       }
 
       if (b.colorDirty) {
         colA.set(T.color)
+        if (b.type === 'blackhead') colA.lerp(SKIN.set(COMPLEXIONS[complexion].color), 0.035 + 0.09 * Math.abs(Math.sin(b.pos.y * 430)))
         if (T.cream && b.skinMix) { SKIN.set(COMPLEXIONS[useStore.getState().complexion].color); colA.lerp(SKIN, b.skinMix * 0.8) } // some whiteheads are barely paler than the skin
         if (b.opened) colA.lerp(OPEN_DOME, 0.35)
         colA.multiplyScalar(b.shade || 1)
         D.setColorAt(i, colA)
         colA.set(hd0(T, b))
-        H.setColorAt(i, colA)
-        colA.set(T.material.color)
-        P.setColorAt(i, colA)
+        if (slot >= 0) H.setColorAt(slot, colA)
+
         b.colorDirty = false
         colorsChanged = true
       }
     }
+    H.count = heads
+    P.count = plugs
+    if (plugs) {
+      P.instanceMatrix.needsUpdate = true
+      P.instanceColor.needsUpdate = true
+    }
     if (colorsChanged) {
       if (D.instanceColor) D.instanceColor.needsUpdate = true
       if (H.instanceColor) H.instanceColor.needsUpdate = true
-      if (P.instanceColor) P.instanceColor.needsUpdate = true
+
     }
     if (any) {
       D.instanceMatrix.needsUpdate = true
       H.instanceMatrix.needsUpdate = true
-      P.instanceMatrix.needsUpdate = true
     }
 
     // target reticle

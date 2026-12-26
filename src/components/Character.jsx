@@ -16,8 +16,6 @@ import { reshapeHead } from '../lib/faceShape.js'
 import Eyelids from './Eyelids.jsx'
 import { resetStrip } from './PeelStrip.jsx'
 
-useGLTF.preload('/models/male.glb')
-useGLTF.preload('/models/female.glb')
 
 const Y = new THREE.Vector3(0, 1, 0)
 
@@ -26,7 +24,7 @@ export default function Character() {
   const complexion = useStore((s) => s.complexion)
   const sessionNonce = useStore((s) => s.sessionNonce)
   const density = useStore((s) => s.density)
-  const gltf = useGLTF(`/models/${character}.glb`)
+  const gltf = useGLTF(`./models/${character}.glb`)
   const headRef = useRef()
   const [headReady, setHeadReady] = useState(null)
 
@@ -37,7 +35,7 @@ export default function Character() {
   }, [gltf])
 
   const microNormal = useMemo(() => createMicroNormal(512), [])
-  const skin = useMemo(() => new SkinState(1024), [])
+  const skin = useMemo(() => new SkinState(globalThis.matchMedia?.('(pointer: coarse)').matches ? 768 : 1024), [])
 
   // a private, reshaped copy of the model (shorter forehead, soft lips and cheeks, cavity shading) with its own BVH
   const geometry = useMemo(() => {
@@ -80,17 +78,17 @@ export default function Character() {
       remaining[b.region] = (remaining[b.region] || 0) + 1
     }
     useStore.getState().initStats(`${character}-${sessionNonce}`, total, remaining)
-    setHeadReady(head)
+    setHeadReady({ mesh: head, geometry })
   }, [source, material, geometry, skin, character, sessionNonce, density])
 
   useEffect(() => () => { sim.head = null }, [])
 
   return (
     <group>
-      <mesh ref={headRef} geometry={geometry} material={material} receiveShadow name="head" />
-      {headReady && <Brows key={character} head={headReady} character={character} />}
-      {headReady && <HeadWrap key={`wrap-${character}`} head={headReady} character={character} />}
-      {headReady && <Eyelids key={`eyes-${character}`} head={headReady} character={character} />}
+      <mesh visible={headReady?.geometry === geometry} ref={headRef} geometry={geometry} material={material} receiveShadow name="head" />
+      {headReady?.geometry === geometry && <Brows key={character} head={headReady.mesh} character={character} />}
+      {headReady?.geometry === geometry && <HeadWrap key={`wrap-${character}`} head={headReady.mesh} character={character} />}
+      {headReady?.geometry === geometry && <Eyelids key={`eyes-${character}`} head={headReady.mesh} character={character} />}
     </group>
   )
 }
@@ -98,8 +96,8 @@ export default function Character() {
 // Eyebrows as instanced hair strokes, projected onto the actual face surface.
 function Brows({ head, character }) {
   const ref = useRef()
-  const browColor = useMemo(() => new THREE.Color(character === 'male' ? '#2b1d15' : '#32231a'), [character])
-  const perSide = 340
+  const browColor = useMemo(() => new THREE.Color(character === 'male' ? '#39261d' : '#493025'), [character])
+  const perSide = 460
   const geo = useMemo(() => {
     const g = new THREE.ConeGeometry(1, 1, 5, 1)
     g.translate(0, 0.5, 0)
@@ -112,13 +110,13 @@ function Brows({ head, character }) {
     const rng = mulberry32(character === 'male' ? 5 : 6)
     const dummy = new THREE.Object3D()
     const col = new THREE.Color()
-    const thick = character === 'male' ? 0.0115 : 0.0078
+    const thick = character === 'male' ? 0.013 : 0.0095
     let i = 0
     for (const side of [-1, 1]) {
       for (let k = 0; k < perSide; k++) {
         const t = Math.pow(rng(), 1.15) // denser toward the inner end, thinning out toward the tail
         const x = side * (0.085 + t * 0.27)
-        const yc = 0.292 + 0.1 * t * (1 - t) + 0.012 * t
+        const yc = 0.292 + 0.076 * t * (1 - t) + 0.012 * t
         const w = thick * (1 - 0.6 * Math.pow(t, 1.4))
         const y = yc + (rng() - 0.5) * 2 * w
         const s = surfaceAt(head, x, y)
@@ -131,7 +129,7 @@ function Brows({ head, character }) {
         const len = (0.011 + 0.011 * Math.sin(Math.min(1, t * 1.3) * Math.PI * 0.9) + rng() * 0.006) * (0.9 + 0.1 * (1 - t))
         dummy.position.copy(s.point).addScaledVector(s.normal, -0.0012)
         dummy.quaternion.setFromUnitVectors(Y, dir)
-        dummy.scale.set(0.001 + rng() * 0.0007, len, 0.001 + rng() * 0.0004)
+        dummy.scale.set(0.00075 + rng() * 0.00055, len, 0.00075 + rng() * 0.00035)
         dummy.updateMatrix()
         mesh.setMatrixAt(i, dummy.matrix)
         const sh = 0.75 + rng() * 0.5
