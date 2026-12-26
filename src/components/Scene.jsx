@@ -61,7 +61,9 @@ function FrameMeter() {
     s.frames++
     if (now - s.start < 3000) return
     const el = document.getElementById('meter')
-    if (el) el.textContent = (1000 * s.frames / (now - s.start)).toFixed(1) + ' fps / ' + gl.info.render.calls + ' calls / ' + gl.info.render.triangles + ' triangles'
+    const ready = performance.getEntriesByName('menu-ready')[0]?.startTime
+    const heap = performance.memory?.usedJSHeapSize
+    if (el) el.textContent = (ready ? Math.round(ready) + ' ms / ' : '') + (heap ? (heap / 1048576).toFixed(1) + ' MiB / ' : '') + (1000 * s.frames / (now - s.start)).toFixed(1) + ' fps / ' + gl.info.render.calls + ' calls / ' + gl.info.render.triangles + ' triangles'
     s.frames = 0
     s.start = now
   })

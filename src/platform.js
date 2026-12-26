@@ -18,6 +18,13 @@
       this.writable = true
     } catch { this.sdk.health?.logWarning() }
   },
+  async submitBest(value) {
+    if (!this.sdk || !this.writable || !Number.isSafeInteger(value) || value < 1) return
+    try {
+      await this.sdk.engagement.sendScore({ value })
+      this.submitted = value
+    } catch { this.sdk.health?.logWarning() }
+  },
   save(data) {
     if (!this.writable) return
     this.pending = data
@@ -25,12 +32,17 @@
     this.timer = setTimeout(() => this.flush(), 400)
   },
   async flush() {
+    clearTimeout(this.timer)
     if (!this.pending || this.saving) return
     this.saving = true
     const data = this.pending
     this.pending = null
-    try { await this.sdk.game.saveData(data) }
-    catch { this.pending ??= data; this.sdk.health?.logWarning() }
+    try {
+      await this.sdk.game.saveData(data)
+      this.data = data
+      const { best } = JSON.parse(data)
+      if (best > (this.submitted || 0) && !this.paused) await this.submitBest(best)
+    } catch { this.pending ??= data; this.sdk.health?.logWarning() }
     finally { this.saving = false }
     if (this.pending && this.pending !== data) this.save(this.pending)
   }

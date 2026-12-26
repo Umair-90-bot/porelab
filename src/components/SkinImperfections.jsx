@@ -61,7 +61,9 @@ function Layers() {
         const fade = b.removed ? Math.max(0, 1 - b.removeT / 0.28) : 1
 
         // dome (the lesion body); ax / ay make every one a slightly different oval
-        const rr = (b.type === 'blackhead' || b.type === 'filament' ? 0.76 : T.cream || T.decor ? 0.85 : 1) * b.r * (1 + b.swell * 0.14)
+        const width = b.type === 'blackhead' || b.type === 'filament' ? 0.76
+          : b.type === 'bigpore' || T.cream || T.decor ? 0.78 : 1
+        const rr = width * b.r * (1 + b.swell * 0.14)
         const h = T.domeH * b.r * (1 + b.swell * 0.35) * (1 - b.flatten * 0.75)
         const sink = 0.22 * b.r
         dummy.position.copy(b.pos).addScaledVector(b.normal, -sink)

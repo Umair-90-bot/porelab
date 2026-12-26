@@ -25,8 +25,16 @@ for (const ch of ['male', 'female']) {
     // geometry integration
     let off = 0, tilt = 0, excl = 0, high = 0, overlap = 0, maxOff = 0
     const regionCount = {}
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.03, 40)
+    camera.position.set(0, 0.17, 3.4)
+    camera.lookAt(0, 0.17, 0.3)
+    camera.updateMatrixWorld()
+    const ray = new THREE.Raycaster()
     for (let i = 0; i < list.length; i++) {
       const b = list[i]
+      ray.setFromCamera(b.pos.clone().project(camera), camera)
+      const first = ray.intersectObject(head, false)[0]
+      chk(first && first.point.distanceTo(b.pos) < 0.0001, ch + ' hidden pore ' + b.id)
       col.query(b.pos, s); maxOff = Math.max(maxOff, s.dist)
       if (s.dist > 0.0006) off++
       if (s.normal.dot(b.normal) < 0.97) tilt++

@@ -16,6 +16,11 @@ export function generateBlemishes(head, character, density = 'normal') {
   const excl = exclusionsFor()
   const mult = (DENSITY[density] || DENSITY.normal).mult
   const list = []
+  // A straight Z projection can see under the nose where a perspective camera cannot.
+  const view = new THREE.Vector3(0, 0.17, 3.4)
+  const sight = new THREE.Raycaster()
+  sight.firstHitOnly = true
+  const direction = new THREE.Vector3()
   const SPACING = 1.12 // centre distance as a multiple of the two radii: nearly touching, like real pores
 
   for (const region of REGION_LIST) {
@@ -59,6 +64,9 @@ export function generateBlemishes(head, character, density = 'normal') {
             if (o.pos.distanceTo(s.point) < (o.r + r) * SPACING + 0.0015) { ok = false; break }
           }
           if (!ok) continue
+          sight.set(view, direction.subVectors(s.point, view).normalize())
+          const front = sight.intersectObject(head, false)[0]
+          if (!front || front.point.distanceToSquared(s.point) > 1e-8) continue
           const q = new THREE.Quaternion().setFromUnitVectors(Z, s.normal)
           q.multiply(new THREE.Quaternion().setFromAxisAngle(Z, rng() * Math.PI * 2))
           list.push({
@@ -86,6 +94,9 @@ export function generateBlemishes(head, character, density = 'normal') {
 export function paintInherent(skin, list) {
   for (const b of list) {
     const T = BLEMISH_TYPES[b.type]
+    // Soft contact shading in the existing UV map anchors each plug to its opening.
+    if (b.type === 'blackhead' || b.type === 'bigpore') skin.mark(b.face, b.uv, b.r * 1.65, 2, 0.32, 12, 0, b)
+    if (b.type === 'whitehead') skin.mark(b.face, b.uv, b.r * 1.75, 0, 0.13, 18, 0, b)
     if (T && T.halo) skin.mark(b.face, b.uv, b.r * 2.6, 0, T.halo, 110, 0.12, b)
   }
 }

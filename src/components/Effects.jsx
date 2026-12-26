@@ -102,7 +102,7 @@ export default function Effects() {
         // random lateral direction along the surface for "squeezed out" pieces
         e.side.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
         e.side.addScaledVector(b.normal, -e.side.dot(b.normal)).normalize()
-        if (tool === 'vacuum') { e.kind = 'suck'; e.dur = 0.62 }
+        if (tool === 'vacuum') { e.kind = 'suck'; e.dur = 0.72 }
         else if (tool === 'tweezers') { e.kind = 'carry'; e.dur = 4 }
         else { e.kind = 'rest'; e.dur = 0.4 }
         // a few droplets so it reads as a wet extraction
@@ -203,9 +203,9 @@ export default function Effects() {
       if (e.kind === 'suck') {
         const u = Math.min(1, e.t / e.dur)
         e.end.copy(tip).addScaledVector(ax, 0.02)
-        const k = ease(u)
+        const k = ease(u * u)
         e.pos.copy(e.start).lerp(e.end, k)
-        e.pos.addScaledVector(e.dir, Math.sin(u * Math.PI) * 0.018)
+        e.pos.addScaledVector(e.dir, Math.sin(u * Math.PI) * 0.025)
         _v.copy(e.end).sub(e.start).addScaledVector(e.dir, 0.2).normalize()
         e.dir.lerp(_v, 0.3).normalize()
         const sh = 1 - 0.7 * u * u

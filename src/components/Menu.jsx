@@ -3,8 +3,11 @@ import { useEffect, useRef } from 'react'
 import { useStore } from '../store.js'
 import { COMPLEXIONS, DENSITY } from '../data/regions.js'
 
-export default function Menu() {
+export default function Menu({ onReady }) {
   const s = useStore()
+  useEffect(() => {
+    if (!s.paused && !s.started) onReady?.()
+  }, [s.paused, s.started, onReady])
   const startRef = useRef(null)
   useEffect(() => { if (!s.started) startRef.current?.focus({ preventScroll: true }) }, [s.started])
   if (s.started) return null

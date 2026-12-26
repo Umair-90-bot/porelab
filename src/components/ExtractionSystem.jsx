@@ -50,7 +50,7 @@ function pickTarget(hit, reach, keep) {
 // plug / pore visuals driven by progress 0..1
 function showPlug(b, p, tool) {
   const m = BLEMISH_TYPES[b.type].material
-  const e = 1 - (1 - p) * (1 - p)
+  const e = p * p * (3 - 2 * p)
   b.plugLen = p <= 0 ? 0 : (tool === 'tweezers' || tool === 'strip') ? m.len * (0.25 + 1.0 * p) : m.len * e * (tool === 'loop' ? 0.85 : 1.0)
   b.flatten = p * 0.75
   b.swell = p < 1 ? Math.sin(p * Math.PI) * 0.7 : 0
@@ -69,7 +69,7 @@ function extract(b, tool) {
   sk.mark(b.face, b.uv, Math.max(0.006, b.r * 1.15), 2, 0.95, 60, 0.0) // open pore, closes over ~1 min
   sk.paint(b.face, b.uv, b.r * (tool === 'vacuum' ? 1.2 : 1.9), 1, T.residue * (tool === 'vacuum' ? 0.25 : 0.8))
   sim.effects?.spawnEjecta(b, tool)
-  const mm = T.material.len * 1700 * (tool === 'tweezers' || tool === 'strip' ? 1.25 : 1) * (0.85 + Math.random() * 0.35)
+  const mm = T.stringy ? Math.max(b.plugLen, T.material.len * 0.9) * 100 * (tool === 'tweezers' ? 1.5 : 1) : 0
   useStore.getState().recordExtraction(b.type, b.region, tool, mm)
   const size = clamp(b.r / 0.014, 0.6, 1.6)
   if (T.cream) sim.audio.pop(size) // whitehead: soft creamy pop

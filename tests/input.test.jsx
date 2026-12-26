@@ -1,7 +1,7 @@
 ﻿import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { bindInput } from '../src/components/InputController.jsx'
-import { connectLifecycle } from '../src/lifecycle.js'
+import { connectLifecycle, menuMounted } from '../src/lifecycle.js'
 import { platform } from '../src/platform.js'
 import { sim } from '../src/sim.js'
 import { useStore } from '../src/store.js'
@@ -32,11 +32,14 @@ touch('up',1)
 touch('down',3)
 assert.ok(sim.input.down)
 pause()
+menuMounted()
 assert.ok(useStore.getState().paused && !sim.input.down && sim.audio.blocked && document.getElementById('root').inert)
 await new Promise(r => setTimeout(r,20))
 assert.equal(ready,0)
 enable(false)
 resume()
+menuMounted()
+menuMounted()
 assert.ok(!useStore.getState().paused && sim.audio.blocked)
 enable(true)
 assert.ok(!sim.audio.blocked)

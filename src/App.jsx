@@ -1,6 +1,6 @@
 import { platform } from './platform.js'
-import { useEffect } from 'react'
-import Scene from './components/Scene.jsx'
+import { lazy, Suspense, useEffect } from 'react'
+import { menuMounted } from './lifecycle.js'
 import { useStore, TOOLS } from './store.js'
 import { BLEMISH_TYPES, TYPE_ORDER } from './lib/blemishTypes.js'
 import { REGION_LABELS, REGION_LIST, COMPLEXIONS } from './data/regions.js'
@@ -10,6 +10,8 @@ import Menu from './components/Menu.jsx'
 import { savePrefs } from './prefs.js'
 import { finishTreatment, captureBefore } from './finish.js'
 import './App.css'
+
+const Scene = lazy(() => import('./components/Scene.jsx'))
 
 function Sidebar() {
   const s = useStore()
@@ -192,7 +194,7 @@ export default function App() {
   useEffect(() => {
     sim.menuOpen = !useStore.getState().started
     return useStore.subscribe((s, prev) => {
-      if (['character', 'complexion', 'density', 'towelPrep', 'muted', 'volume', 'ambient', 'best'].some((k) => s[k] !== prev[k])) savePrefs(s)
+      if (['started', 'character', 'complexion', 'density', 'towelPrep', 'muted', 'volume', 'ambient', 'best'].some((k) => s[k] !== prev[k])) savePrefs(s)
     })
   }, [])
   const panel = useStore((s) => s.panel)
@@ -210,8 +212,8 @@ export default function App() {
         <section className="viewport">
           {started && <Hud />}
           {started && <ViewportOverlay />}
-          <Scene />
-          {!sessionKey && <div className="preparing" role="status">Preparing face...</div>}
+          <Suspense fallback={null}><Scene /></Suspense>
+          {started && !sessionKey && <div className="preparing" role="status">Preparing face...</div>}
           {started && <HintBar />}
           {started && <Dock />}
           <div className="zoom-note">LEFT BUTTON · USE TOOL &nbsp;·&nbsp; RIGHT-DRAG · ROTATE &nbsp;·&nbsp; WHEEL · ZOOM</div>
@@ -221,7 +223,7 @@ export default function App() {
       </section>
       {location.hash === '#perf' && <output id="meter" style={{position:'fixed',top:0,right:0,background:'#111',color:'white',zIndex:100,pointerEvents:'none'}} />}
       <Results />
-      <Menu />
+      <Menu onReady={menuMounted} />
     </main>
   )
 }

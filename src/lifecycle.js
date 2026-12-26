@@ -24,15 +24,13 @@ export function connectLifecycle() {
   }
   if (!platform.sdk) document.addEventListener('visibilitychange', platform.update)
   platform.update()
+}
 
-  let ready = false
-  const unsubscribe = useStore.subscribe(s => {
-    if (!s.sessionKey || s.paused) return
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (ready || useStore.getState().paused || !useStore.getState().sessionKey) return
-      ready = true
-      unsubscribe()
-      platform.sdk?.game.gameReady()
-    }))
-  })
+// A committed menu is interactive even while the optional 3D preview is streaming.
+// Cross-origin offscreen frames can defer requestAnimationFrame indefinitely.
+export function menuMounted() {
+  if (platform.ready || useStore.getState().paused) return
+  platform.ready = true
+  performance.mark('menu-ready')
+  platform.sdk?.game.gameReady()
 }
