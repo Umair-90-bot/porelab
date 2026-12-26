@@ -141,7 +141,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid #e2b49b; outline-
   .tools-block { display: none; }
   .hud { display: flex; }
   .scrim { display: block; position: fixed; inset: 0; z-index: 25; background: rgba(8,8,10,.55); }
-  .regionbar { top: 60px; left: 12px; right: 12px; max-width: none; transform: none; justify-content: flex-start; }
+  .regionbar { top: 54px; left: 116px; right: 12px; max-width: none; transform: none; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  .regionbar::-webkit-scrollbar { display: none; }
+  .regionbar button { flex: 0 0 auto; }
   .regionbar button { padding: 9px 13px; font-size: 12px; }
 
   .dock {
@@ -236,3 +238,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid #e2b49b; outline-
 .results .actions {grid-template-columns:repeat(2,minmax(0,1fr))}
 .results .actions .primary {grid-column:1/-1}
 .results .actions button {padding:10px 6px}
+.tutorial-card,.webgl-notice { position:absolute; z-index:12; left:50%; bottom:68px; transform:translateX(-50%); width:min(360px,calc(100% - 28px)); padding:14px 16px; border:1px solid #655248; border-radius:14px; background:#17181deF; box-shadow:0 12px 36px #0008; color:#f3eee8; }
+.tutorial-card p { margin:8px 0 12px; line-height:1.45; font-size:13px; }
+.tutorial-card small { color:#d6a88d; font-size:10px; letter-spacing:.12em; }
+.tutorial-card button { margin-right:8px; padding:8px 13px; border:0; border-radius:9px; background:#d49b7f; color:#25160f; }
+.tutorial-card .tutorial-skip { background:transparent; color:#c9c4bf; }
+.webgl-notice { bottom:auto; top:50%; text-align:center; background:#20191a; color:#ffd6c7; }

@@ -77,7 +77,15 @@ export default function Character() {
       total[b.type] = (total[b.type] || 0) + 1
       remaining[b.region] = (remaining[b.region] || 0) + 1
     }
-    useStore.getState().initStats(`${character}-${sessionNonce}`, total, remaining)
+    const key = `${character}-${sessionNonce}`
+    const state = useStore.getState()
+    const active = state.active
+    if (active?.character === character && active?.density === density) {
+      const ids = new Set(active.removedIds)
+      for (const b of list) if (ids.has(b.id)) b.removed = true
+      state.initStats(key, active.stats?.total || total, active.stats?.remainingByRegion || remaining)
+      useStore.setState({ active: null, stats: active.stats || state.stats, run: active.run || state.run, elapsed: active.elapsed || 0, chamber: active.chamber || state.chamber, towelDone: true, towelOn: false })
+    } else state.initStats(key, total, remaining)
     setHeadReady({ mesh: head, geometry })
   }, [source, material, geometry, skin, character, sessionNonce, density])
 

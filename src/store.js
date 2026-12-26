@@ -20,6 +20,7 @@ const saved = (() => {
     complexion: pick(o.complexion, ['fair', 'light', 'medium', 'tan', 'deep'], 'light'),
     density: pick(o.density, ['light', 'normal', 'heavy'], 'normal'),
     best: Number.isSafeInteger(o.best) && o.best > 0 ? o.best : 0,
+    active: o.active && o.active.version === 1 && Array.isArray(o.active.removedIds) ? o.active : null,
     muted: !platform.sdk && o.muted === true,
     ambient: o.ambient !== false,
     towelPrep: o.towelPrep !== false,
@@ -32,7 +33,10 @@ const emptyRun = () => ({ byTool: {}, longest: 0, onStrip: 0, strips: 0, started
 export const useStore = create((set, get) => ({
   // selection
   best: saved.best,
+  active: saved.active,
   paused: false,
+  webglStatus: '',
+  tutorialStep: saved.active?.tutorialStep ?? (saved.best ? -1 : 0),
   started: false, // false → the start menu is showing
   character: saved.character,
   complexion: saved.complexion,
@@ -61,17 +65,16 @@ export const useStore = create((set, get) => ({
   chamber: emptyChamber(),
   hint: { text: '', tone: 'info', id: 0 },
 
-  setCharacter: (character) =>
-    set((s) => (s.character === character ? s : {
-      character, region: 'full', sessionNonce: s.sessionNonce + 1, viewNonce: s.viewNonce + 1,
-      chamber: emptyChamber(), sessionKey: null,
-    })),
+  setCharacter: (character) => set((s) => s.character === character ? s : {
+    character, active: null, region: 'full', viewNonce: s.viewNonce + 1,
+    sessionNonce: s.started ? s.sessionNonce : s.sessionNonce + 1,
+  }),
   setAmbient: (ambient) => set({ ambient }),
   setTowelPrep: (towelPrep) => set({ towelPrep }),
   startGame: () => set(s => ({ started: true, panel: null, run: { ...s.run, startedAt: performance.now() - (s.elapsed || 0) } })),
   openMenu: () => set(s => ({ elapsed: performance.now() - s.run.startedAt, started: false, panel: null, region: 'full', viewNonce: s.viewNonce + 1 })),
   setComplexion: (complexion) => set({ complexion }),
-  setDensity: (density) => set((s) => ({ density, sessionNonce: s.sessionNonce + 1, chamber: emptyChamber(), sessionKey: null })),
+  setDensity: (density) => set((s) => s.density === density ? s : s.started ? { hint: { ...s.hint, text: 'Finish or reset this treatment before changing skin condition', id: s.hint.id + 1 } } : ({ active: null, density, sessionNonce: s.sessionNonce + 1, chamber: emptyChamber(), sessionKey: null })),
   setTool: (tool) => set({ tool, hint: { text: '', tone: 'info', id: get().hint.id + 1 } }),
   focusRegion: (region) => set((s) => ({ region, viewNonce: s.viewNonce + 1 })),
   resetView: () => set((s) => ({ region: 'full', viewNonce: s.viewNonce + 1 })),
@@ -79,9 +82,10 @@ export const useStore = create((set, get) => ({
   zoomView: (dir) => set({ zoomCmd: { dir, id: Math.random() } }),
   setVolume: (volume) => set({ volume }),
   setMuted: (muted) => set({ muted }),
-  resetSession: () => set((s) => ({ sessionNonce: s.sessionNonce + 1, region: 'full', viewNonce: s.viewNonce + 1, chamber: emptyChamber(), sessionKey: null, results: null, finishing: false })),
+  resetSession: () => set((s) => ({ active: null, sessionNonce: s.sessionNonce + 1, started: false, run: emptyRun(), stats: { total: {}, removed: {}, remainingByRegion: {}, opened: 0 }, elapsed: 0, region: 'full', viewNonce: s.viewNonce + 1, chamber: emptyChamber(), sessionKey: null, results: null, finishing: false })),
   setPanel: (panel) => set((s) => ({ panel: s.panel === panel ? null : panel })),
   setResults: (results) => set({ results }),
+  advanceTutorial: () => set(s => ({ tutorialStep: s.tutorialStep >= 0 ? (s.tutorialStep >= 2 ? -1 : s.tutorialStep + 1) : -1 })),
 
   // called by the simulation
   initStats: (key, total, remainingByRegion) =>

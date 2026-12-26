@@ -49,7 +49,7 @@ export default function Menu({ onReady }) {
         </section>
 
         <div className="menu-actions">
-          <button className="start" ref={startRef} onClick={s.startGame}>{s.run.startedAt && Object.keys(s.stats.removed).length ? "Resume session" : "Begin session"} ▸</button>
+          <button className="start" ref={startRef} onClick={s.startGame}>{s.active ? 'Resume session' : 'Begin session'} ▸</button>
           <button className="soundtoggle" onClick={() => s.setTowelPrep(!s.towelPrep)} aria-pressed={s.towelPrep}>{s.towelPrep ? '♨ Warm towel preparation on' : '♨ Warm towel preparation off'}</button>
           <div className="soundrow">
             {!platform.sdk && <button className="soundtoggle" onClick={() => s.setMuted(!s.muted)} aria-pressed={!s.muted}>{s.muted ? '🔇 Sound off' : '🔊 Sound on'}</button>}

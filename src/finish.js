@@ -34,6 +34,11 @@ export function captureBefore() {
 export async function finishTreatment() {
   const st = useStore.getState()
   if (st.results || st.finishing) return
+  const progress = Object.values(st.stats.removed).reduce((a, b) => a + b, 0)
+  if (!st.sessionKey || progress < 1) {
+    useStore.getState().say('Complete at least one extraction before finishing', 'info', 1800)
+    return
+  }
   useStore.setState({ finishing: true })
   st.resetView()
   sim.audio.silenceLoops()

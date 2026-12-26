@@ -132,9 +132,15 @@ export default function Scene({ children }) {
       camera={{ position: [0, 0.17, 3.4], fov: 32, near: 0.03, far: 40 }}
       dpr={LOW_POWER ? [1, 1.5] : [1, 1.75]}
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+      fallback={<div className="webgl-notice" role="alert">3D graphics are unavailable. Enable WebGL or try a supported browser.</div>}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping
         gl.toneMappingExposure = 0.92
+        const canvas = gl.domElement
+        const lost = e => { e.preventDefault(); useStore.setState({ webglStatus: 'lost' }); sim.input.down = false; sim.audio.silenceLoops() }
+        const restored = () => useStore.setState({ webglStatus: '' })
+        canvas.addEventListener('webglcontextlost', lost)
+        canvas.addEventListener('webglcontextrestored', restored)
       }}
     >
       <Lights />

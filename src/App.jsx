@@ -48,7 +48,7 @@ function Sidebar() {
       </div>
 
       <button className="reset-button" onClick={() => { s.openMenu() }}>⌂ &nbsp; Main menu</button>
-      <button className="reset-button" onClick={() => { s.setPanel(null); s.resetSession() }}>↻ &nbsp; Reset treatment</button>
+      <button className="reset-button" onClick={() => { if (window.confirm('Reset this treatment? Your current progress will be lost.')) { s.setPanel(null); s.resetSession() } }}>↻ &nbsp; Reset treatment</button>
     </aside>
   )
 }
@@ -194,7 +194,10 @@ export default function App() {
   useEffect(() => {
     sim.menuOpen = !useStore.getState().started
     return useStore.subscribe((s, prev) => {
-      if (['started', 'character', 'complexion', 'density', 'towelPrep', 'muted', 'volume', 'ambient', 'best'].some((k) => s[k] !== prev[k])) savePrefs(s)
+      if (['started', 'character', 'complexion', 'density', 'towelPrep', 'muted', 'volume', 'ambient', 'best', 'sessionKey', 'stats', 'run', 'chamber', 'towelDone', 'active', 'tutorialStep'].some((k) => s[k] !== prev[k])) {
+        const active = s.sessionKey && s.started ? { version: 1, character: s.character, density: s.density, removedIds: sim.blemishes.filter(b => b.removed).map(b => b.id), stats: s.stats, run: s.run, chamber: s.chamber, elapsed: Math.max(0, performance.now() - s.run.startedAt), tutorialStep: s.tutorialStep } : s.active
+        savePrefs({ ...s, active })
+      }
     })
   }, [])
   const panel = useStore((s) => s.panel)
@@ -215,6 +218,8 @@ export default function App() {
           <Suspense fallback={null}><Scene /></Suspense>
           {started && !sessionKey && <div className="preparing" role="status">Preparing face...</div>}
           {started && <HintBar />}
+          {started && <Tutorial />}
+          {started && <WebGLNotice />}
           {started && <Dock />}
           <div className="zoom-note">LEFT BUTTON · USE TOOL &nbsp;·&nbsp; RIGHT-DRAG · ROTATE &nbsp;·&nbsp; WHEEL · ZOOM</div>
         </section>
@@ -226,4 +231,17 @@ export default function App() {
       <Menu onReady={menuMounted} />
     </main>
   )
+}
+
+function WebGLNotice() {
+  const status = useStore(s => s.webglStatus)
+  return status ? <div className="webgl-notice" role="alert">{status === 'lost' ? 'Graphics paused. Restoring the 3D view…' : '3D graphics are unavailable in this browser. Try reloading in a browser with WebGL enabled.'}</div> : null
+}
+
+function Tutorial() {
+  const step = useStore(s => s.tutorialStep)
+  const advance = useStore(s => s.advanceTutorial)
+  const text = ['Welcome to PoreLab. First, lift the warm towel by dragging upward or pressing Enter.', 'Choose a tool from the dock. Vacuum extracts one blemish per press and hold.', 'Explore freely, or finish after an extraction to see your treatment summary.']
+  if (step < 0) return null
+  return <div className="tutorial-card" role="dialog" aria-label="First treatment guide"><small>FIRST TREATMENT · {step + 1} OF 3</small><p>{text[step]}</p><button onClick={advance}>{step === 2 ? 'Start exploring' : 'Next'}</button><button className="tutorial-skip" onClick={() => useStore.setState({ tutorialStep: -1 })}>Skip guide</button></div>
 }

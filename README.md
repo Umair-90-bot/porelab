@@ -1,5 +1,7 @@
 # PoreLab
 
+PoreLab is a free-to-play ASMR skincare simulator for the browser. Prepare the skin, select treatment tools, and clear pores in an interactive 3D facial. Finish a session to view and save a before-and-after results card.
+
 See [release checks](RELEASE.md) for packaging, SDK behavior and known limitations.
 
 React + Vite + Three.js (React Three Fiber + Drei). Uses the real GLB heads in `public/models/`.

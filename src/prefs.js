@@ -1,7 +1,7 @@
 import { platform } from './platform.js'
 // Remembers the last menu choices between visits (face, skin tone, hair, blemish amount, sound).
 const KEY = 'asmr3d.prefs.v1'
-const FIELDS = ['character', 'complexion', 'density', 'muted', 'volume', 'ambient', 'towelPrep', 'best']
+const FIELDS = ['character', 'complexion', 'density', 'muted', 'volume', 'ambient', 'towelPrep', 'best', 'active']
 
 export function loadPrefs() {
   try {

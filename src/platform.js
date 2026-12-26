@@ -5,6 +5,13 @@
   paused: false,
   enabled: true,
   update() {},
+  loadTimeoutMs: 4000,
+  saveAttempts: 3,
+  async timed(promise, ms, label) {
+    let timer
+    try { return await Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${label} timed out`)), ms) })]) }
+    finally { clearTimeout(timer) }
+  },
   async init() {
     if (!this.sdk) return
     const { system, game } = this.sdk
@@ -14,9 +21,9 @@
     system.onPause(() => { this.paused = true; this.update() })
     system.onResume(() => { this.paused = false; this.update() })
     try {
-      this.data = await game.loadData()
+      this.data = await this.timed(game.loadData(), this.loadTimeoutMs, 'Cloud load')
       this.writable = true
-    } catch { this.sdk.health?.logWarning() }
+    } catch (error) { this.loadError = error; this.sdk.health?.logWarning(); setTimeout(() => this.sdk.health?.logWarning(), 0) }
   },
   async submitBest(value) {
     if (!this.sdk || !this.writable || !Number.isSafeInteger(value) || value < 1) return
@@ -38,7 +45,12 @@
     const data = this.pending
     this.pending = null
     try {
-      await this.sdk.game.saveData(data)
+      let error
+      for (let attempt = 0; attempt < this.saveAttempts; attempt++) {
+        try { await this.sdk.game.saveData(data); error = null; break }
+        catch (e) { error = e; if (attempt + 1 < this.saveAttempts) await new Promise(r => setTimeout(r, 250 * (attempt + 1))) }
+      }
+      if (error) throw error
       this.data = data
       const { best } = JSON.parse(data)
       if (best > (this.submitted || 0) && !this.paused) await this.submitBest(best)
